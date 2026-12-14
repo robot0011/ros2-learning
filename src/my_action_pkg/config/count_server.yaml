@@ -1,0 +1,5 @@
+count_server:
+  ros__parameters:
+    count_delay_ms: 300
+    startup_delay_ms: 200
+    max_target: 50

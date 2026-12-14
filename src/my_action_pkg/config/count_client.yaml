@@ -1,0 +1,3 @@
+count_client:
+  ros__parameters:
+    server_timeout_s: 10.0

@@ -1,0 +1,29 @@
+# colcon
+build/
+install/
+log/
+
+# generated TF graph
+frames_*.gv
+frames_*.pdf
+
+# rosbag
+*.bag
+*.db3
+*.db3-*
+*.mcap
+
+# python
+__pycache__/
+*.py[cod]
+
+# editor / OS
+.vscode/
+.idea/
+.DS_Store
+*.swp
+*~
+
+# clang / cmake cache
+.cache/
+compile_commands.json
