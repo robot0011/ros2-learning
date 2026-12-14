@@ -29,7 +29,7 @@ The publisher raycasts **360 x 16 beams** (-15°..+15° vertical FOV, VLP-16 sty
 
 ![Synthetic 3D LIDAR demo](src/my_lidar_pkg/docs/images/lidar_demo.gif)
 
-*Ground-truth cylinders stay still, the robot/sensor orbits, and laser hits land on the visible surface. Colored wire boxes are tracked obstacle detections (stable IDs).*
+*Ground-truth cylinders stay still, the robot/sensor orbits, and every beam is drawn: rays that end on an obstacle are cyan, rays that end on the floor are dim gray. Colored wire boxes are tracked obstacle detections (stable IDs).*
 
 ### Pipeline
 

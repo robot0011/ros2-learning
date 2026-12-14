@@ -6,7 +6,9 @@ understanding the data flow from `sensor_msgs/PointCloud2` all the way to a
 
 ![LIDAR demo](docs/images/lidar_demo.gif)
 
-*Top-down view: gray cylinders = solid objects (ground truth, static). Colored points = laser hits from raycasting (only visible surfaces, colored by height `z`). Green boxes = obstacles from clustering/tracking (`world` frame, stable IDs). Yellow robot = pose of the moving sensor.*
+*If the animation does not load, open [docs/images/lidar_demo.gif](docs/images/lidar_demo.gif) directly.*
+
+*Top-down view: gray cylinders = solid objects (ground truth, static). Every ray is drawn — cyan rays end on an obstacle, dim gray rays end on the floor. Colored points = laser hits (colored by height `z`). Green boxes = obstacles from clustering/tracking (`world` frame, stable IDs). Yellow robot = pose of the moving sensor.*
 
 Since there is no real sensor, one node generates a **synthetic LIDAR**, and its
 behavior deliberately **mimics a real LIDAR**: 360 x 16 rays are fired from the
