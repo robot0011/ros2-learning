@@ -4,7 +4,7 @@ A **LIDAR-style point cloud** pipeline in C++ (no physical LIDAR). The focus:
 understanding the data flow from `sensor_msgs/PointCloud2` all the way to a
 **list of obstacles**.
 
-![LIDAR demo](docs/images/lidar_demo.gif)
+![LIDAR demo](https://cdn.jsdelivr.net/gh/robot0011/ros2-learning@main/src/my_lidar_pkg/docs/images/lidar_demo.gif)
 
 *If the animation does not load, open [docs/images/lidar_demo.gif](docs/images/lidar_demo.gif) directly.*
 
