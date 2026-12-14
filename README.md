@@ -79,7 +79,7 @@ rosdep install --from-paths src --ignore-src -r -y
 ## Build
 
 ```bash
-git clone https://github.com/USER/ros2-learning.git
+git clone https://github.com/robot0011/ros2-learning.git
 cd ros2-learning
 
 source /opt/ros/lyrical/setup.bash
