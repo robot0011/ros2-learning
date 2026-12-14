@@ -3,6 +3,10 @@
 Pipeline **point cloud ala LIDAR** dalam C++ (tanpa LIDAR fisik). Fokusnya:
 memahami alur data dari `sensor_msgs/PointCloud2` sampai jadi **daftar obstacle**.
 
+![LIDAR demo](docs/images/lidar_demo.gif)
+
+*Top-down view: silinder abu-abu = benda solid (ground truth, diam). Titik warna = hit laser hasil raycast (hanya permukaan yang terlihat, diwarnai menurut tinggi `z`). Kotak hijau = obstacle hasil clustering/tracking (frame `world`, ID stabil). Robot kuning = pose sensor yang sedang bergerak.*
+
 Karena tidak ada sensor asli, satu node membuat **LIDAR sintetis**, dan cara
 kerjanya sengaja **ditiru dari LIDAR asli**: 360 x 16 sinar ditembakkan dari
 sensor, lalu yang disimpan hanya **titik tumbukan terdekat** pada tiap sinar.

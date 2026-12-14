@@ -27,7 +27,7 @@ The latest milestone: a **synthetic 3D LIDAR** (no physical sensor) built to und
 
 The publisher raycasts **360 x 16 beams** (-15°..+15° vertical FOV, VLP-16 style) into a world with solid cylinders, then publishes only the **closest hit per ray** in the sensor frame — just like a real LIDAR. That means only the visible surface is detected (occlusion is real).
 
-![Synthetic 3D LIDAR demo](docs/images/lidar_demo.gif)
+![Synthetic 3D LIDAR demo](src/my_lidar_pkg/docs/images/lidar_demo.gif)
 
 *Ground-truth cylinders stay still, the robot/sensor orbits, and laser hits land on the visible surface. Colored wire boxes are tracked obstacle detections (stable IDs).*
 
