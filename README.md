@@ -1,113 +1,108 @@
-# ROS 2 C++ Learning Workspace
+# ROS 2 C++ Learning Journey
 
-Workspace belajar **ROS 2 dengan C++ (`rclcpp`)**: dari topic, service, action,
-TF, sampai pipeline point cloud LIDAR. Tiap package fokus membuktikan satu
-konsep, dan masing-masing punya README yang menjelaskan alasan di balik kodenya
-(bukan cuma "cara pakai").
+This repository is my hands-on progress log while learning **ROS 2 with C++ (`rclcpp`)**.  
+Instead of only following tutorials, I built small packages one concept at a time — each one focused on proving how something actually works.
 
-Dikembangkan dan diuji di **ROS 2 Lyrical**. Sebagian besar konsepnya sama untuk
-Humble/Jazzy, kecuali perbedaan kecil pada API antar distro.
+Developed and tested on **ROS 2 Lyrical** (Linux/WSL). Most concepts also apply to Humble/Jazzy with minor API differences.
 
-## Isi workspace
+## Progress
 
-| Package | Fokus | Demo |
-|---|---|---|
-| [`my_cpp_pkg`](src/my_cpp_pkg) | publisher/subscriber minimal | `ros2 launch my_cpp_pkg chatter_launch.py` |
-| [`my_interfaces`](src/my_interfaces) | custom msg / srv / action | dipakai package lain |
-| [`my_topic_pkg`](src/my_topic_pkg) | custom message + QoS | `ros2 launch my_topic_pkg topic_demo.launch.py` |
-| [`my_service_pkg`](src/my_service_pkg) | service custom | `ros2 launch my_service_pkg server_client.launch.py` |
-| [`my_action_pkg`](src/my_action_pkg) | action custom (goal/feedback/result) | `ros2 launch my_action_pkg action_demo.launch.py` |
-| [`my_dual_action_pkg`](src/my_dual_action_pkg) | dua action berjalan paralel | `ros2 launch my_dual_action_pkg dual_action_demo.launch.py` |
-| [`my_timer_pkg`](src/my_timer_pkg) | timer, executor, callback group | `ros2 launch my_timer_pkg timer_demo.launch.py` |
-| [`my_tf_pkg`](src/my_tf_pkg) | TF2 + URDF + RViz | `ros2 launch my_tf_pkg tf_demo.launch.py` |
-| [`my_composition_pkg`](src/my_composition_pkg) | `rclcpp_components`, single vs multi-thread | `ros2 launch my_composition_pkg executor_demo.launch.py` |
-| [`my_lifecycle_pkg`](src/my_lifecycle_pkg) | lifecycle node + transisi state | `ros2 launch my_lifecycle_pkg lifecycle_demo.launch.py` |
-| [`my_lidar_pkg`](src/my_lidar_pkg) | raycast LIDAR + PCL + TF + tracking | `ros2 launch my_lidar_pkg lidar_demo.launch.py` |
+| # | Package | What I practiced | Run |
+|---|---|---|---|
+| 1 | [`my_cpp_pkg`](src/my_cpp_pkg) | minimal publisher/subscriber nodes | `ros2 launch my_cpp_pkg chatter_launch.py` |
+| 2 | [`my_interfaces`](src/my_interfaces) | custom `.msg`, `.srv`, `.action` definitions | used by other packages |
+| 3 | [`my_topic_pkg`](src/my_topic_pkg) | custom message + QoS (reliable/best effort, depth, durability) | `ros2 launch my_topic_pkg topic_demo.launch.py` |
+| 4 | [`my_service_pkg`](src/my_service_pkg) | custom service server/client | `ros2 launch my_service_pkg server_client.launch.py` |
+| 5 | [`my_action_pkg`](src/my_action_pkg) | action goal / feedback / result / cancel | `ros2 launch my_action_pkg action_demo.launch.py` |
+| 6 | [`my_dual_action_pkg`](src/my_dual_action_pkg) | two actions running in parallel | `ros2 launch my_dual_action_pkg dual_action_demo.launch.py` |
+| 7 | [`my_timer_pkg`](src/my_timer_pkg) | timers, executors, callback groups | `ros2 launch my_timer_pkg timer_demo.launch.py` |
+| 8 | [`my_tf_pkg`](src/my_tf_pkg) | TF2, URDF, `robot_state_publisher`, RViz | `ros2 launch my_tf_pkg tf_demo.launch.py` |
+| 9 | [`my_composition_pkg`](src/my_composition_pkg) | component nodes, single vs multi-threaded executor | `ros2 launch my_composition_pkg executor_demo.launch.py` |
+| 10 | [`my_lifecycle_pkg`](src/my_lifecycle_pkg) | managed lifecycle node states/transitions | `ros2 launch my_lifecycle_pkg lifecycle_demo.launch.py` |
+| 11 | [`my_lidar_pkg`](src/my_lidar_pkg) | synthetic 3D LIDAR, PCL pipeline, TF, obstacle tracking | `ros2 launch my_lidar_pkg lidar_demo.launch.py` |
 
-## Highlight: `my_lidar_pkg`
+## LIDAR demo (`my_lidar_pkg`)
 
-LIDAR 3D sintetis (360 x 16 sinar, FOV vertikal -15°..+15°) yang **menembakkan
-sinar ke scene solid di frame `world`**, lalu mempublish titik tumbukan di frame
-sensor. Node filter kemudian:
+The latest milestone: a **synthetic 3D LIDAR** (no physical sensor) built to understand how point cloud data actually behaves.
 
-1. transform cloud `laser_frame -> base_link` lewat TF,
-2. `VoxelGrid` + `PassThrough z`,
-3. buang lantai dengan RANSAC,
-4. `EuclideanClusterExtraction`,
-5. lacak obstacle antar frame (id stabil di frame `world`).
+The publisher raycasts **360 x 16 beams** (-15°..+15° vertical FOV, VLP-16 style) into a world with solid cylinders, then publishes only the **closest hit per ray** in the sensor frame — just like a real LIDAR. That means only the visible surface is detected (occlusion is real).
 
-Topic yang dihasilkan (namespace `/robot1`):
+![Synthetic 3D LIDAR demo](docs/images/lidar_demo.gif)
+
+*Ground-truth cylinders stay still, the robot/sensor orbits, and laser hits land on the visible surface. Colored wire boxes are tracked obstacle detections (stable IDs).*
+
+### Pipeline
 
 ```text
-/robot1/points           sensor_msgs/PointCloud2   frame laser_frame
-/robot1/points_filtered  sensor_msgs/PointCloud2   frame base_link
-/robot1/obstacles        visualization_msgs/MarkerArray
-/robot1/scene            visualization_msgs/MarkerArray  (benda solid, ground truth)
+pointcloud_publisher  -> /robot1/points           (PointCloud2, frame: laser_frame)
+                        /robot1/scene            (ground-truth solid objects, frame: world)
+        |
+        v  tf: laser_frame -> base_link
+pointcloud_filter
+        1. VoxelGrid          downsample
+        2. PassThrough (z)    range limit
+        3. RANSAC plane       remove ground
+        4. Euclidean cluster  group obstacles
+        5. circle fit + EMA   stable center/size tracking in world frame
+        |
+        +-> /robot1/points_filtered  (colored by cluster, frame: base_link)
+        +-> /robot1/obstacles        (MarkerArray wire boxes + IDs)
 ```
 
-Variasi yang bisa dicoba:
+### Try it
 
 ```bash
-# LIDAR 2D: satu bidang horizontal
+# default: robot moves, obstacles stay still
+ros2 launch my_lidar_pkg lidar_demo.launch.py
+
+# 2D mode (single scan plane)
 ros2 launch my_lidar_pkg lidar_demo.launch.py v_samples:=1
 
-# tabung ketiga mengorbit
+# make the 3rd obstacle orbit
 ros2 launch my_lidar_pkg lidar_demo.launch.py moving_obstacle:=true
 
-# robot diam di tempat
+# stop the robot
 ros2 launch my_lidar_pkg lidar_demo.launch.py robot_angular_speed:=0.0
 ```
 
-Detail konsep, bug nyata yang pernah muncul, dan hasil pengukurannya ada di
-[`src/my_lidar_pkg/README.md`](src/my_lidar_pkg/README.md).
-
-## Prasyarat
-
-- Linux + ROS 2 (dikembangkan di **Lyrical**)
-- `colcon`, `rosdep`, compiler C++17
-- PCL (`libpcl-dev`) dan `pcl_conversions`
-- RViz2 untuk demo visual
-
-Di Ubuntu, dependency ROS bisa dipasang lewat rosdep:
-
-```bash
-sudo rosdep init   # sekali saja, kalau belum pernah
-rosdep update
-rosdep install --from-paths src --ignore-src -r -y
-```
+More details (including real bugs I hit and how I measured/fixed them): [`src/my_lidar_pkg/README.md`](src/my_lidar_pkg/README.md).
 
 ## Build
+
+**Prerequisites:** Linux + ROS 2 (Lyrical), `colcon`, `rosdep`, a C++17 compiler, PCL (`libpcl-dev`), RViz2.
 
 ```bash
 git clone https://github.com/robot0011/ros2-learning.git
 cd ros2-learning
 
+# install ROS dependencies
+sudo rosdep init   # once, if needed
+rosdep update
+rosdep install --from-paths src --ignore-src -r -y
+
+# build
 source /opt/ros/lyrical/setup.bash
 make build
 source install/setup.bash
 ```
 
-Makefile menyediakan:
+Useful `make` targets:
 
-| Target | Fungsi |
+| Command | Description |
 |---|---|
-| `make build` | build semua package |
-| `make build PKGS="my_lidar_pkg"` | build package tertentu |
-| `make build BUILD_TYPE=Release` | build dengan optimasi |
-| `make test` | jalankan test |
-| `make list` | daftar package |
-| `make clean` | hapus `build/`, `install/`, `log/` |
+| `make build` | build all packages |
+| `make build PKGS="my_lidar_pkg"` | build selected packages |
+| `make build BUILD_TYPE=Release` | build with optimizations |
+| `make test` | run tests |
+| `make list` | list workspace packages |
+| `make clean` | remove `build/`, `install/`, `log/` |
 
-## Catatan
+## Notes
 
-- `build/`, `install/`, dan `log/` **tidak** masuk repo (lihat `.gitignore`).
-- Semua node C++ memakai `rclcpp`; tidak ada dependency ke workspace lain di
-  luar repo ini.
-- Di WSL, launch demo LIDAR sudah men-set `QT_QPA_PLATFORM=xcb` supaya RViz
-  bisa tampil lewat WSLg.
-- Ini workspace belajar, jadi nama package masih generik (`my_*`) dan API bisa
-  berubah.
+- `build/`, `install/`, and `log/` are generated and ignored by git.
+- The packages are named `my_*` on purpose — this is a learning workspace, not a production library.
+- The running LIDAR demo sets `QT_QPA_PLATFORM=xcb` for RViz on WSLg.
 
-## Lisensi
+## License
 
 [MIT](LICENSE)
