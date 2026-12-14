@@ -1,16 +1,16 @@
 # my_service_pkg
 
-Contoh **service server & client** ROS 2 (C++) dengan service custom
+A ROS 2 **service server & client** example (C++) using the custom service
 `my_interfaces/srv/AddTwoInts`.
 
-## Isi
+## Contents
 
-| Package | Isi |
+| Package | Contents |
 | --- | --- |
-| `my_interfaces` | Definisi service `srv/AddTwoInts.srv` |
-| `my_service_pkg` | Node server & client C++ + launch file |
+| `my_interfaces` | Definition of the `srv/AddTwoInts.srv` service |
+| `my_service_pkg` | C++ server & client nodes + launch file |
 
-Definisi service:
+Service definition:
 
 ```
 int64 a
@@ -35,19 +35,19 @@ Terminal 1 — server:
 ros2 run my_service_pkg add_two_ints_server
 ```
 
-Terminal 2 — client (kirim `a` dan `b`):
+Terminal 2 — client (sends `a` and `b`):
 
 ```bash
 ros2 run my_service_pkg add_two_ints_client 3 5
 ```
 
-Atau jalankan keduanya sekaligus:
+Or run both at once:
 
 ```bash
 ros2 launch my_service_pkg server_client.launch.py a:=10 b:=20
 ```
 
-Cek service dari terminal:
+Inspect the service from a terminal:
 
 ```bash
 ros2 service list

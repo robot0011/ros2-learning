@@ -1,36 +1,37 @@
 # my_cpp_pkg
 
-Contoh paling dasar **publisher & subscriber** ROS 2 dalam C++ (`rclcpp`).
-Dipakai sebagai pijakan sebelum masuk ke custom message, service, dan action.
+The most basic ROS 2 **publisher & subscriber** example in C++ (`rclcpp`).
+It serves as the starting point before moving on to custom messages, services,
+and actions.
 
-## Isi
+## Contents
 
-| Source | Executable | Peran |
+| Source | Executable | Role |
 |---|---|---|
-| `src/minimal_publisher.cpp` | `talker` | publish `std_msgs/String` ke `/chatter` 1 Hz |
-| `src/minimal_subscriber.cpp` | `listener` | subscribe `/chatter` dan print isinya |
-| `launch/chatter_launch.py` | — | jalankan talker + listener sekaligus |
+| `src/minimal_publisher.cpp` | `talker` | publish `std_msgs/String` to `/chatter` at 1 Hz |
+| `src/minimal_subscriber.cpp` | `listener` | subscribe to `/chatter` and print its contents |
+| `launch/chatter_launch.py` | — | start talker + listener together |
 
-Di folder `src/` juga ada `add_two_ints_*.cpp`, yaitu eksperimen service memakai
-`example_interfaces/srv/AddTwoInts`. Versi yang dibangun dan dipakai di
-workspace ini ada di [`my_service_pkg`](../my_service_pkg).
+The `src/` folder also contains `add_two_ints_*.cpp`, which are service
+experiments using `example_interfaces/srv/AddTwoInts`. The version that is built
+and used in this workspace lives in [`my_service_pkg`](../my_service_pkg).
 
-## Menjalankan
+## Running
 
-Dua terminal:
+Two terminals:
 
 ```bash
 ros2 run my_cpp_pkg talker
 ros2 run my_cpp_pkg listener
 ```
 
-Atau satu launch file:
+Or use a single launch file:
 
 ```bash
 ros2 launch my_cpp_pkg chatter_launch.py
 ```
 
-Cek topic-nya:
+Inspect the topic:
 
 ```bash
 ros2 topic list
@@ -38,9 +39,9 @@ ros2 topic echo /chatter
 ros2 topic hz /chatter
 ```
 
-## Yang dipelajari
+## What this covers
 
-- struktur node: constructor, `create_publisher` / `create_subscription`
-- callback dan `rclcpp::spin`
-- perbedaan "satu proses satu node" vs launch file yang menjalankan beberapa
-  executable
+- node structure: constructor, `create_publisher` / `create_subscription`
+- callbacks and `rclcpp::spin`
+- the difference between "one process, one node" and a launch file that runs
+  several executables

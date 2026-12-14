@@ -1,9 +1,10 @@
 # my_topic_pkg
 
-Demo **custom message + topic + QoS** di ROS 2 (C++).
+Demo of **custom messages + topics + QoS** in ROS 2 (C++).
 
-Package ini melengkapi `my_service_pkg` dan `my_action_pkg`: kalau service dan
-action sudah pakai interface custom, sekarang topic juga.
+This package completes `my_service_pkg` and `my_action_pkg`: the service and
+action packages already use custom interfaces, and now the topic package does
+too.
 
 ## Interface
 
@@ -18,13 +19,13 @@ int32 mode
 float64[3] position
 ```
 
-Yang dipelajari dari message ini:
+What this message demonstrates:
 
-- tipe dasar: `string`, `uint32`, `float64`, `bool`, `int32`,
-- **array fixed-size**: `float64[3] position`,
-- field bernama, bukan sekadar `std_msgs/String`.
+- primitive types: `string`, `uint32`, `float64`, `bool`, `int32`,
+- **fixed-size array**: `float64[3] position`,
+- named fields instead of a plain `std_msgs/String`.
 
-## Struktur
+## Structure
 
 ```text
 src/my_interfaces/msg/RobotStatus.msg
@@ -42,52 +43,52 @@ src/my_topic_pkg/
 └── README.md
 ```
 
-## Konsep QoS
+## QoS concepts
 
-QoS = aturan kualitas pengiriman topic. Tiga yang dipakai di demo ini:
+QoS = the delivery-quality policy for a topic. This demo uses three of them:
 
-| Policy | Nilai | Arti |
+| Policy | Value | Meaning |
 |---|---|---|
-| Reliability | `reliable` | pesan dijamin sampai (retry) |
-| | `best_effort` | tidak retry, bisa hilang |
-| Durability | `volatile` | hanya pesan baru |
-| | `transient_local` | simpan pesan terakhir untuk subscriber baru |
-| History | `keep_last(n)` | simpan n pesan terakhir |
-| | `keep_all` | simpan semua (hati-hati memory) |
-| Depth | angka | panjang queue untuk `keep_last` |
+| Reliability | `reliable` | messages are guaranteed to arrive (retry) |
+| | `best_effort` | no retry, messages may be dropped |
+| Durability | `volatile` | new messages only |
+| | `transient_local` | keeps the last message for new subscribers |
+| History | `keep_last(n)` | keeps the last n messages |
+| | `keep_all` | keeps all messages (watch your memory) |
+| Depth | number | queue length for `keep_last` |
 
-### Kompatibilitas
+### Compatibility
 
-Publisher dan subscriber harus kompatibel:
+Publisher and subscriber QoS must be compatible:
 
-| Publisher | Subscriber | Hasil |
+| Publisher | Subscriber | Result |
 |---|---|---|
 | `reliable` | `reliable` | ✅ |
-| `reliable` | `best_effort` | ✅ (publisher lebih kuat) |
-| `best_effort` | `reliable` | ❌ tidak nyambung |
-| `transient_local` | `transient_local` | ✅ + dapat history |
-| `transient_local` | `volatile` | ✅ tapi tanpa history |
-| `volatile` | `transient_local` | ❌ tidak nyambung |
+| `reliable` | `best_effort` | ✅ (publisher offers more) |
+| `best_effort` | `reliable` | ❌ no connection |
+| `transient_local` | `transient_local` | ✅ + receives history |
+| `transient_local` | `volatile` | ✅ but no history |
+| `volatile` | `transient_local` | ❌ no connection |
 
-Kalau tidak kompatibel, subscription tetap dibuat, tapi **tidak ada pesan**
-yang mengalir. Cek dengan:
+When QoS is incompatible, the subscription is still created, but **no
+messages** flow. Check it with:
 
 ```bash
 ros2 topic info /robot_status -v
 ```
 
-## Parameter publisher
+## Publisher parameters
 
-| Parameter | Default | Arti |
+| Parameter | Default | Meaning |
 |---|---|---|
-| `robot_name` | `robot_1` | nama robot di message |
-| `rate_hz` | `1.0` | frekuensi publish |
+| `robot_name` | `robot_1` | robot name in the message |
+| `rate_hz` | `1.0` | publish rate |
 | `reliability` | `reliable` | `reliable` / `best_effort` |
 | `durability` | `volatile` | `volatile` / `transient_local` |
 | `history` | `keep_last` | `keep_last` / `keep_all` |
-| `depth` | `10` | queue depth untuk `keep_last` |
+| `depth` | `10` | queue depth for `keep_last` |
 
-## Parameter subscriber
+## Subscriber parameters
 
 | Parameter | Default |
 |---|---|
@@ -118,16 +119,16 @@ Terminal 2:
 ros2 run my_topic_pkg status_subscriber
 ```
 
-Atau lewat launch:
+Or via launch:
 
 ```bash
 ros2 launch my_topic_pkg topic_demo.launch.py
 ```
 
-Launch menjalankan publisher dulu, lalu subscriber setelah
-`subscriber_delay_s` (default 2 detik).
+The launch file starts the publisher first, then the subscriber after
+`subscriber_delay_s` (default 2 seconds).
 
-## Skenario percobaan
+## Experiment scenarios
 
 ### 1. Reliable + volatile (default)
 
@@ -135,8 +136,8 @@ Launch menjalankan publisher dulu, lalu subscriber setelah
 ros2 launch my_topic_pkg topic_demo.launch.py rate_hz:=2.0
 ```
 
-Subscriber hanya menerima pesan **baru** setelah dia aktif. Pesan lama tidak
-dikirim ulang.
+The subscriber only receives messages published **after** it becomes active.
+Older messages are not resent.
 
 ### 2. Transient local + late joiner
 
@@ -148,10 +149,10 @@ ros2 launch my_topic_pkg topic_demo.launch.py \
   subscriber_delay_s:=2.0
 ```
 
-Subscriber baru langsung menerima **history** yang disimpan publisher,
-misalnya `seq=0, 1, 2, 3`, lalu lanjut pesan live.
+The new subscriber immediately receives the **history** stored by the
+publisher, for example `seq=0, 1, 2, 3`, and then continues with live messages.
 
-Dengan `publisher_depth:=1`:
+With `publisher_depth:=1`:
 
 ```bash
 ros2 launch my_topic_pkg topic_demo.launch.py \
@@ -162,10 +163,10 @@ ros2 launch my_topic_pkg topic_demo.launch.py \
   subscriber_delay_s:=2.0
 ```
 
-Subscriber hanya menerima **satu pesan terakhir** dari history, misalnya
-`seq=3`, lalu live `seq=4, 5, ...`.
+The subscriber receives only the **last single message** from history, for
+example `seq=3`, then live messages `seq=4, 5, ...`.
 
-### 3. Best effort publisher + reliable subscriber (tidak kompatibel)
+### 3. Best effort publisher + reliable subscriber (incompatible)
 
 ```bash
 ros2 launch my_topic_pkg topic_demo.launch.py \
@@ -173,13 +174,13 @@ ros2 launch my_topic_pkg topic_demo.launch.py \
   subscriber_reliability:=reliable
 ```
 
-Hasil: subscriber **tidak menerima pesan**. Cek QoS-nya:
+Result: the subscriber **receives no messages**. Check the QoS:
 
 ```bash
 ros2 topic info /robot_status -v
 ```
 
-### 4. Reliable publisher + best effort subscriber (kompatibel)
+### 4. Reliable publisher + best effort subscriber (compatible)
 
 ```bash
 ros2 launch my_topic_pkg topic_demo.launch.py \
@@ -187,9 +188,10 @@ ros2 launch my_topic_pkg topic_demo.launch.py \
   subscriber_reliability:=best_effort
 ```
 
-Hasil: pesan tetap masuk, karena publisher menawarkan jaminan lebih tinggi.
+Result: messages still arrive, because the publisher offers a stronger
+guarantee.
 
-### 5. Volatile publisher + transient local subscriber (tidak kompatibel)
+### 5. Volatile publisher + transient local subscriber (incompatible)
 
 ```bash
 ros2 launch my_topic_pkg topic_demo.launch.py \
@@ -197,7 +199,8 @@ ros2 launch my_topic_pkg topic_demo.launch.py \
   subscriber_durability:=transient_local
 ```
 
-Hasil: tidak ada pesan. Subscriber minta history, publisher tidak menyediakan.
+Result: no messages. The subscriber asks for history, and the publisher does
+not provide any.
 
 ### 6. Keep all
 
@@ -211,10 +214,10 @@ ros2 run my_topic_pkg status_subscriber --ros-args \
   -p history:=keep_all
 ```
 
-`keep_all` menyimpan semua pesan di queue. Untuk data besar/cepat, ini bisa
-makan memory. Biasanya `keep_last` lebih aman.
+`keep_all` keeps every message in the queue. For large or fast data, this can
+consume memory. `keep_last` is usually the safer choice.
 
-## Cek dari CLI
+## Inspect from the CLI
 
 ```bash
 ros2 interface show my_interfaces/msg/RobotStatus
@@ -224,17 +227,18 @@ ros2 topic echo /robot_status
 ros2 topic hz /robot_status
 ```
 
-`ros2 topic echo` dan `hz` memakai QoS default. Di Lyrical, `echo` memakai
-profil `sensor_data` (umumnya `best_effort` + `volatile`). Kalau butuh QoS
-tertentu, gunakan opsi `--qos-reliability` / `--qos-durability`, misalnya:
+`ros2 topic echo` and `hz` use the default QoS. In Lyrical, `echo` uses the
+`sensor_data` profile (generally `best_effort` + `volatile`). If you need a
+specific QoS, use the `--qos-reliability` / `--qos-durability` options, for
+example:
 
 ```bash
 ros2 topic echo /robot_status --qos-durability transient_local
 ```
 
-## Bagian penting di kode
+## Key parts of the code
 
-QoS dibuat dari parameter:
+QoS is built from parameters:
 
 ```cpp
 const auto qos = make_qos(reliability, durability, history, depth);
@@ -250,25 +254,25 @@ subscription_ = create_subscription<my_interfaces::msg::RobotStatus>(
   [this](const my_interfaces::msg::RobotStatus & msg) {on_status(msg);});
 ```
 
-QoS **ditentukan saat startup**. Kalau parameter diubah lewat
-`ros2 param set`, publisher/subscriber perlu dibuat ulang supaya QoS baru
-berlaku. Di demo ini QoS dibaca sekali di constructor.
+QoS is **fixed at startup**. If you change a parameter with `ros2 param set`,
+the publisher/subscriber must be recreated for the new QoS to take effect. In
+this demo, QoS is read once in the constructor.
 
-## Kapan pakai QoS apa?
+## When to use which QoS
 
-| Data | Saran |
+| Data | Recommendation |
 |---|---|
-| Sensor kamera/lidar (cepat, boleh hilang) | `best_effort`, `volatile`, depth kecil |
-| Command penting | `reliable`, `volatile` |
-| Peta / konfigurasi / status terakhir | `reliable`, `transient_local`, depth 1 |
-| Data debug | `best_effort`, depth kecil |
+| Camera/lidar sensor data (fast, drops acceptable) | `best_effort`, `volatile`, small depth |
+| Critical commands | `reliable`, `volatile` |
+| Maps / configuration / latest status | `reliable`, `transient_local`, depth 1 |
+| Debug data | `best_effort`, small depth |
 
-Intinya:
+In short:
 
 ```text
-reliable        → jangan sampai hilang
-best_effort     → utamakan throughput, boleh hilang
-volatile        → hanya pesan baru
-transient_local → subscriber baru dapat pesan terakhir
-depth           → berapa banyak yang disimpan/di-queue
+reliable        → never lose a message
+best_effort     → prioritize throughput, drops acceptable
+volatile        → new messages only
+transient_local → new subscribers get the last message
+depth           → how many messages are stored/queued
 ```

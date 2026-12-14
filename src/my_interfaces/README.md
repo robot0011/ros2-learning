@@ -1,11 +1,11 @@
 # my_interfaces
 
-Kumpulan **interface custom** (message, service, action) yang dipakai package
-lain di workspace ini. Package ini tidak punya node; isinya hanya definisi
-`.msg`, `.srv`, dan `.action` yang di-generate menjadi kode C++ oleh
-`rosidl_generate_interfaces`.
+A collection of **custom interfaces** (messages, services, actions) used by the
+other packages in this workspace. This package has no nodes; it only contains
+`.msg`, `.srv`, and `.action` definitions that `rosidl_generate_interfaces`
+generates into C++ code.
 
-## Isi
+## Contents
 
 ### `msg/RobotStatus.msg`
 
@@ -18,7 +18,7 @@ int32 mode
 float64[3] position
 ```
 
-Dipakai oleh [`my_topic_pkg`](../my_topic_pkg) untuk demo custom message + QoS.
+Used by [`my_topic_pkg`](../my_topic_pkg) for the custom message + QoS demo.
 
 ### `srv/AddTwoInts.srv`
 
@@ -29,7 +29,7 @@ int64 b
 int64 sum
 ```
 
-Dipakai oleh [`my_service_pkg`](../my_service_pkg).
+Used by [`my_service_pkg`](../my_service_pkg).
 
 ### `action/CountTo.action`
 
@@ -41,7 +41,7 @@ int32 total       # result
 int32 current     # feedback
 ```
 
-Dipakai oleh [`my_action_pkg`](../my_action_pkg).
+Used by [`my_action_pkg`](../my_action_pkg).
 
 ### `action/CountDown.action`
 
@@ -53,25 +53,25 @@ int32 total
 int32 current
 ```
 
-Dipakai oleh [`my_dual_action_pkg`](../my_dual_action_pkg).
+Used by [`my_dual_action_pkg`](../my_dual_action_pkg).
 
-## Urutan bagian file
+## Section order within each file
 
-- `.msg`: hanya field
-- `.srv`: request, lalu `---`, lalu response
+- `.msg`: fields only
+- `.srv`: request, then `---`, then response
 - `.action`: goal, `---`, result, `---`, feedback
 
 ## Build
 
-Package ini harus di-build **sebelum** package yang memakainya:
+This package must be built **before** the packages that use it:
 
 ```bash
 make build PKGS="my_interfaces"
-# atau langsung semuanya
+# or build everything at once
 make build
 ```
 
-Cek interface yang sudah terpasang:
+Check the installed interfaces:
 
 ```bash
 ros2 interface list | grep my_interfaces

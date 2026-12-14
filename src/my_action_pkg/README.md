@@ -1,25 +1,25 @@
 # my_action_pkg
 
-Contoh **action server & client** ROS 2 (C++) memakai action custom
+Example of a ROS 2 **action server & client** (C++) using the custom action
 `my_interfaces/action/CountTo`.
 
-## Definisi action
+## Action definition
 
-Urutan bagian di file `.action` adalah **goal → result → feedback**:
+The sections in a `.action` file are ordered **goal → result → feedback**:
 
 ```
-int32 target      # goal    : hitung dari 1 sampai target
+int32 target      # goal    : count from 1 up to target
 ---
-int32 total       # result  : total yang berhasil dihitung
+int32 total       # result  : total count that was reached
 ---
-int32 current     # feedback: angka yang sedang diproses
+int32 current     # feedback: number currently being processed
 ```
 
-Beda dengan service, action bisa:
+Unlike a service, an action can:
 
-- mengirim **feedback** berkali-kali selama tugas berjalan,
-- **dibatalkan** di tengah jalan,
-- punya **result** di akhir.
+- send **feedback** repeatedly while the task runs,
+- be **canceled** midway,
+- produce a **result** at the end.
 
 ## Build
 
@@ -37,42 +37,42 @@ Terminal 1 — server:
 ros2 run my_action_pkg count_server
 ```
 
-Terminal 2 — client (hitung sampai 10, selesai normal):
+Terminal 2 — client (count to 10, normal completion):
 
 ```bash
 ros2 run my_action_pkg count_client 10
 ```
 
-Client dengan cancel setelah feedback ke-4:
+Client that cancels after the 4th feedback message:
 
 ```bash
 ros2 run my_action_pkg count_client 10 4
 ```
 
-Atau lewat launch (parameter dibaca dari `config/*.yaml`):
+Or via launch (parameters are read from `config/*.yaml`):
 
 ```bash
 ros2 launch my_action_pkg action_demo.launch.py target:=10 cancel_after:=4
 ```
 
-## Parameter
+## Parameters
 
 ### Server (`count_server`)
 
-| Parameter | Default | Arti |
+| Parameter | Default | Meaning |
 |---|---|---|
-| `count_delay_ms` | `500` | jeda per angka (makin kecil makin cepat) |
-| `startup_delay_ms` | `200` | jeda sebelum feedback pertama |
-| `max_target` | `100` | target maksimum yang diterima; di atas ini ditolak |
+| `count_delay_ms` | `500` | delay per number (smaller is faster) |
+| `startup_delay_ms` | `200` | delay before the first feedback |
+| `max_target` | `100` | maximum accepted target; anything above is rejected |
 
-Ubah saat menjalankan:
+Change at launch time:
 
 ```bash
 ros2 run my_action_pkg count_server --ros-args \
   -p count_delay_ms:=200 -p max_target:=20
 ```
 
-Ubah saat node sudah jalan:
+Change while the node is running:
 
 ```bash
 ros2 param list /count_server
@@ -81,7 +81,7 @@ ros2 param set /count_server count_delay_ms 1000
 ros2 param set /count_server max_target 5
 ```
 
-Nilai tidak valid akan ditolak (lewat `add_on_set_parameters_callback`):
+Invalid values are rejected (via `add_on_set_parameters_callback`):
 
 ```bash
 $ ros2 param set /count_server count_delay_ms -5
@@ -90,15 +90,15 @@ Setting parameter failed: count_delay_ms must be >= 0
 
 ### Client (`count_client`)
 
-| Parameter | Default | Arti |
+| Parameter | Default | Meaning |
 |---|---|---|
-| `server_timeout_s` | `10.0` | lama menunggu action server tersedia |
+| `server_timeout_s` | `10.0` | how long to wait for the action server to become available |
 
 ```bash
 ros2 run my_action_pkg count_client 3 --ros-args -p server_timeout_s:=2.0
 ```
 
-### File YAML
+### YAML file
 
 `config/count_server.yaml`:
 
@@ -110,15 +110,15 @@ count_server:
     max_target: 50
 ```
 
-File ini dimuat oleh `action_demo.launch.py`. Kalau node dijalankan manual,
-bisa juga dimuat dengan:
+This file is loaded by `action_demo.launch.py`. If you run the node manually,
+you can also load it with:
 
 ```bash
 ros2 run my_action_pkg count_server --ros-args \
   --params-file $(ros2 pkg prefix my_action_pkg)/share/my_action_pkg/config/count_server.yaml
 ```
 
-Cek dari CLI:
+Inspect from the CLI:
 
 ```bash
 ros2 action list
@@ -127,7 +127,7 @@ ros2 interface show my_interfaces/action/CountTo
 ros2 action send_goal /count_to my_interfaces/action/CountTo "{target: 5}" --feedback
 ```
 
-## Alur
+## Flow
 
 ```
 Client                         Server
@@ -140,27 +140,27 @@ Client                         Server
   | <------- canceled {total:3} - |
 ```
 
-## Bagian penting
+## Key parts
 
 Server (`src/count_server.cpp`):
 
-- `handle_goal` → terima/tolak goal.
-- `handle_cancel` → terima permintaan cancel.
-- `handle_accepted` → jalankan `execute()`.
-- `execute()` → loop, kirim `publish_feedback()`, cek `is_canceling()`,
-  lalu `succeed()` atau `canceled()`.
-- Parameter: `declare_parameter()` di constructor, `get_parameter()` saat
-  dipakai, dan `add_on_set_parameters_callback()` untuk validasi runtime.
+- `handle_goal` → accept/reject the goal.
+- `handle_cancel` → accept the cancel request.
+- `handle_accepted` → run `execute()`.
+- `execute()` → loop, send `publish_feedback()`, check `is_canceling()`,
+  then call `succeed()` or `canceled()`.
+- Parameters: `declare_parameter()` in the constructor, `get_parameter()`
+  when used, and `add_on_set_parameters_callback()` for runtime validation.
 
 ### Executor & callback group
 
-Server ini **tidak** memakai `std::thread` manual. Sebagai gantinya:
+This server does **not** use a manual `std::thread`. Instead:
 
 ```cpp
 callback_group_ = create_callback_group(rclcpp::CallbackGroupType::Reentrant);
 ```
 
-lalu callback group itu diberikan ke `create_server(...)`, dan `main()` memakai:
+That callback group is then passed to `create_server(...)`, and `main()` uses:
 
 ```cpp
 rclcpp::executors::MultiThreadedExecutor executor;
@@ -168,20 +168,20 @@ executor.add_node(node);
 executor.spin();
 ```
 
-Kenapa `Reentrant`?
+Why `Reentrant`?
 
-- `execute()` bisa lama (`sleep` per angka).
-- `execute()` dijalankan langsung dari `handle_accepted`.
-- Dengan group `MutuallyExclusive`, `handle_cancel` harus menunggu
-  `execute()` selesai → cancel tidak responsif.
-- Dengan `Reentrant` + `MultiThreadedExecutor`, `handle_cancel` bisa
-  berjalan di thread lain selagi `execute()` bekerja.
+- `execute()` can take a long time (`sleep` per number).
+- `execute()` is called directly from `handle_accepted`.
+- With a `MutuallyExclusive` group, `handle_cancel` has to wait for
+  `execute()` to finish → cancel is unresponsive.
+- With `Reentrant` + `MultiThreadedExecutor`, `handle_cancel` can run on
+  another thread while `execute()` is working.
 
-Kalau `main()` diganti ke `rclcpp::spin()` (single-threaded), cancel akan
-tertahan seperti semula, walaupun group-nya `Reentrant`.
+If `main()` is switched to `rclcpp::spin()` (single-threaded), cancel is
+blocked again as before, even though the group is `Reentrant`.
 
 Client (`src/count_client.cpp`):
 
-- `async_send_goal()` → kirim goal, dapat goal handle.
-- `feedback_callback` → terima progress, bisa memanggil `async_cancel_goal()`.
-- `async_get_result()` → tunggu hasil akhir (`SUCCEEDED` / `CANCELED` / `ABORTED`).
+- `async_send_goal()` → send the goal, get a goal handle.
+- `feedback_callback` → receive progress and optionally call `async_cancel_goal()`.
+- `async_get_result()` → wait for the final result (`SUCCEEDED` / `CANCELED` / `ABORTED`).

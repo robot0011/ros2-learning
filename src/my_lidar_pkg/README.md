@@ -1,64 +1,66 @@
 # my_lidar_pkg
 
-Pipeline **point cloud ala LIDAR** dalam C++ (tanpa LIDAR fisik). Fokusnya:
-memahami alur data dari `sensor_msgs/PointCloud2` sampai jadi **daftar obstacle**.
+A **LIDAR-style point cloud** pipeline in C++ (no physical LIDAR). The focus:
+understanding the data flow from `sensor_msgs/PointCloud2` all the way to a
+**list of obstacles**.
 
 ![LIDAR demo](docs/images/lidar_demo.gif)
 
-*Top-down view: silinder abu-abu = benda solid (ground truth, diam). Titik warna = hit laser hasil raycast (hanya permukaan yang terlihat, diwarnai menurut tinggi `z`). Kotak hijau = obstacle hasil clustering/tracking (frame `world`, ID stabil). Robot kuning = pose sensor yang sedang bergerak.*
+*Top-down view: gray cylinders = solid objects (ground truth, static). Colored points = laser hits from raycasting (only visible surfaces, colored by height `z`). Green boxes = obstacles from clustering/tracking (`world` frame, stable IDs). Yellow robot = pose of the moving sensor.*
 
-Karena tidak ada sensor asli, satu node membuat **LIDAR sintetis**, dan cara
-kerjanya sengaja **ditiru dari LIDAR asli**: 360 x 16 sinar ditembakkan dari
-sensor, lalu yang disimpan hanya **titik tumbukan terdekat** pada tiap sinar.
-Konsekuensinya sama seperti sensor nyata:
+Since there is no real sensor, one node generates a **synthetic LIDAR**, and its
+behavior deliberately **mimics a real LIDAR**: 360 x 16 rays are fired from the
+sensor, and only the **closest hit point** on each ray is kept. The consequences
+are the same as with a real sensor:
 
-- hanya permukaan yang **menghadap / terlihat** sensor yang terdeteksi;
-- sisi belakang objek **tidak** terlihat (occlusion);
-- objek yang tertutup objek lain **tidak** terlihat selama tertutup.
+- only surfaces that **face / are visible to** the sensor are detected;
+- the back side of an object is **not** visible (occlusion);
+- objects hidden behind other objects are **not** visible while occluded.
 
-Scene default: **3 tabung solid yang diam**, sementara **robot bergerak
-melingkar**. Jadi yang bergerak cuma sensornya — obstacle tetap di tempat, dan
-laser hanya menembak permukaan yang terlihat. Tabung ketiga bisa dibuat
-mengorbit dengan `moving_obstacle:=true`; robot bisa dihentikan dengan
+Default scene: **3 static solid tubes**, while the **robot moves in a circle**.
+So only the sensor moves — the obstacles stay in place, and the laser only hits
+visible surfaces. The third tube can be made to orbit with
+`moving_obstacle:=true`; the robot can be stopped with
 `robot_angular_speed:=0.0`.
 
-Publisher juga mempublish `/robot1/scene`: silinder transparan sebagai
-**ground truth** (bentuk asli benda). Ini bukan data LIDAR — ini referensi
-supaya jelas mana benda solid dan mana titik hasil laser.
+The publisher also publishes `/robot1/scene`: transparent cylinders as
+**ground truth** (the actual shape of the objects). This is not LIDAR data — it
+is a reference so it is clear which objects are solid and which points are
+laser hits.
 
-Node juga mendemokan **TF integration** (cloud dipublish di frame sensor, diolah
-di frame robot) dan **namespace** `/robot1`.
+The nodes also demonstrate **TF integration** (the cloud is published in the
+sensor frame and processed in the robot frame) and the **namespace** `/robot1`.
 
-## Alur data
+## Data flow
 
 ```text
-                 scene dibuat di frame world (statis)
+                 scene created in frame world (static)
                               │
-        tf world -> laser_frame (robot bergerak melingkar)
+        tf world -> laser_frame (robot moving in a circle)
                               ▼
-pointcloud_publisher      /robot1/points          frame = laser_frame (data laser)
-        │                 /robot1/scene           frame = world (benda solid, ground truth)
+pointcloud_publisher      /robot1/points          frame = laser_frame (laser data)
+        │                 /robot1/scene           frame = world (solid objects, ground truth)
         │
         ▼
 pointcloud_filter         tf laser_frame -> base_link
-        │  1. VoxelGrid         -> kurangi kepadatan titik
-        │  2. PassThrough z      -> buang titik di luar jangkauan
-        │  3. RANSAC plane      -> buang lantai
-        │  4. Euclidean cluster -> kelompokkan obstacle
+        │  1. VoxelGrid         -> reduce point density
+        │  2. PassThrough z      -> drop points outside range
+        │  3. RANSAC plane      -> remove the floor
+        │  4. Euclidean cluster -> group obstacles
         ▼
    /robot1/points_filtered (PointXYZRGB, frame base_link)
-   /robot1/obstacles       (MarkerArray kotak pembatas)
+   /robot1/obstacles       (MarkerArray bounding boxes)
         ▼
       RViz (Fixed Frame: world)
 ```
 
-## Struktur
+## Structure
 
 ```text
 src/my_lidar_pkg/
 ├── src/
-│   ├── pointcloud_publisher.cpp  # LIDAR sintetis -> /points
-│   └── pointcloud_filter.cpp     # pipeline PCL -> /points_filtered, /obstacles
+│   ├── pointcloud_publisher.cpp  # synthetic LIDAR -> /points
+│   └── pointcloud_filter.cpp     # PCL pipeline -> /points_filtered, /obstacles
 ├── launch/
 │   └── lidar_demo.launch.py
 ├── rviz/
@@ -68,101 +70,104 @@ src/my_lidar_pkg/
 └── README.md
 ```
 
-## Konsep pipeline
+## Pipeline concepts
 
-### Dari mana titiknya? — raycast, bukan gambar objek
+### Where do the points come from? — raycasting, not drawing objects
 
-Publisher tidak "menggambar" seluruh permukaan tabung. Untuk tiap pasangan
-sudut horizontal (360) dan vertikal (16), ia menembakkan sinar dari origin
-sensor dan menghitung tumbukan terdekat dengan lantai, dinding (opsional), dan
-tabung. Titik hasilnya adalah `origin + arah * jarak`, lalu diberi noise jarak
-kecil supaya terlihat seperti data sensor.
+The publisher does not "draw" the entire tube surface. For every horizontal
+(360) and vertical (16) angle pair, it fires a ray from the sensor origin and
+computes the closest hit against the floor, walls (optional), and tubes. The
+resulting point is `origin + direction * distance`, with a small range noise
+added so it looks like sensor data.
 
-Karena tiap sinar hanya menyimpan **hit pertama**, permukaan yang membelakangi
-sensor otomatis tidak pernah masuk cloud. Inilah yang membuat bentuknya
-terlihat seperti sapuan LIDAR asli, bukan model 3D penuh.
+Because each ray keeps only the **first hit**, surfaces facing away from the
+sensor never enter the cloud. This is what makes the shape look like a real
+LIDAR sweep rather than a full 3D model.
 
-### Benda solid vs data LIDAR
+### Solid objects vs LIDAR data
 
-Analogi yang benar: **pasang benda solid di dunia, lalu LIDAR menembaki
-permukaannya dan mengirim titik-titik tumbukan.** Itu persis yang dilakukan
-publisher. Yang perlu dibedakan:
+The right analogy: **place solid objects in the world, then let the LIDAR hit
+their surfaces and report the hit points.** That is exactly what the publisher
+does. What needs to be distinguished:
 
-| Yang terlihat di RViz | Apa itu |
+| What you see in RViz | What it is |
 |---|---|
-| silinder abu-abu transparan | **benda solid** (ground truth), diam di frame `world` |
-| titik-titik berwarna | **data LIDAR**: hanya permukaan yang kena sinar |
-| kotak rangka kawat + label `#0` | **hasil olahan** filter, bukan benda |
+| transparent gray cylinder | **solid object** (ground truth), static in the `world` frame |
+| colored points | **LIDAR data**: only surfaces hit by rays |
+| wireframe box + `#0` label | **processed output** of the filter, not an object |
 
-Jadi kalau titik-titiknya hanya menutupi sisi yang menghadap sensor, itu benar.
-Kalau tampak "berputar" saat robot mengelilingi tabung, yang berubah adalah
-**bagian permukaan yang terlihat**, bukan posisi tabung. Pusat tabung tetap.
+So if the points cover only the side facing the sensor, that is correct. If they
+appear to "rotate" as the robot circles the tube, what changes is **the visible
+portion of the surface**, not the position of the tube. The tube center stays
+fixed.
 
-Parameter penting publisher:
+Key publisher parameters:
 
-| Parameter | Default | Arti |
+| Parameter | Default | Meaning |
 |---|---|---|
-| `h_samples` / `v_samples` | 360 / 16 | resolusi horizontal / layer vertikal (`1` = LIDAR 2D) |
-| `min_range` / `max_range` | 0.15 / 8.0 | jarak minimum (dead-zone) / maksimum |
-| `min_pitch_deg` / `max_pitch_deg` | -15 / 15 | sudut vertikal sensor |
-| `include_walls` | `false` | ikutkan 4 dinding ruangan |
-| `moving_obstacle` | `false` | tabung ketiga mengorbit |
-| `show_scene` | `true` | publish benda solid (ground truth) ke `/scene` |
+| `h_samples` / `v_samples` | 360 / 16 | horizontal resolution / vertical layers (`1` = 2D LIDAR) |
+| `min_range` / `max_range` | 0.15 / 8.0 | minimum range (dead zone) / maximum range |
+| `min_pitch_deg` / `max_pitch_deg` | -15 / 15 | sensor vertical angle |
+| `include_walls` | `false` | include the room's 4 walls |
+| `moving_obstacle` | `false` | the third tube orbits |
+| `show_scene` | `true` | publish the solid objects (ground truth) to `/scene` |
 
-### 2D atau 3D?
+### 2D or 3D?
 
-Yang membedakan bukan cuma "ada arah vertikal", tapi **jumlah layer**:
+What separates them is not just "there is a vertical direction" but **the number
+of layers**:
 
-| | LIDAR 2D | LIDAR 3D |
+| | 2D LIDAR | 3D LIDAR |
 |---|---|---|
-| contoh | RPLIDAR, SICK TiM | Velodyne VLP-16, Ouster |
-| sinar | 1 bidang horizontal | banyak layer vertikal |
-| data | satu lingkaran titik | beberapa cincin bertumpuk |
-| tinggi objek | tidak diketahui | diketahui (ada `z`) |
-| pemakaian | navigasi lantai datar | SLAM 3D, deteksi obstacle, mapping |
+| example | RPLIDAR, SICK TiM | Velodyne VLP-16, Ouster |
+| rays | 1 horizontal plane | many vertical layers |
+| data | a single ring of points | several stacked rings |
+| object height | unknown | known (there is `z`) |
+| use | navigation on flat floors | 3D SLAM, obstacle detection, mapping |
 
-Node ini default **3D**: `360 x 16` sinar, pitch -15°..+15° (= 5760 sinar,
-mirip VLP-16). Kalau `v_samples:=1`, jadi **2D**: satu lapisan horizontal di
-pitch 0°, hasilnya cuma satu lingkaran titik.
+This node is **3D** by default: `360 x 16` rays, pitch -15°..+15° (= 5760 rays,
+similar to a VLP-16). With `v_samples:=1` it becomes **2D**: a single horizontal
+layer at pitch 0°, resulting in just one ring of points.
 
 ```bash
 ros2 launch my_lidar_pkg lidar_demo.launch.py v_samples:=1
 ```
 
-Bedanya juga terasa di pipeline: di 3D, RANSAC membuang lantai dan
-PassThrough `z` membatasi ketinggian. Di 2D semua titik ada di satu bidang,
-lantai tidak terlihat, dan tinggi objek tidak bisa diukur — kotak jadi datar.
+The difference also shows up in the pipeline: in 3D, RANSAC removes the floor
+and PassThrough `z` limits the height. In 2D all points lie in a single plane,
+the floor is not visible, and object height cannot be measured — the boxes end
+up flat.
 
-### 0. TF integration — kenapa cloud harus di-transform
+### 0. TF integration — why the cloud must be transformed
 
-Di dunia nyata, driver LIDAR **selalu** mengirim data di frame sensornya
-(`laser_frame`), bukan di `world`. Alasannya: sensor tidak tahu di mana dirinya
-di dunia; dia hanya tahu jarak ke titik-titik di sekitarnya.
+In the real world, a LIDAR driver **always** publishes data in its sensor frame
+(`laser_frame`), not in `world`. The reason: the sensor does not know where it
+is in the world; it only knows the distance to points around it.
 
-Jadi alurnya:
-
-```text
-LIDAR kirim titik relatif ke sensornya   -> frame laser_frame
-pipeline butuh koordinat relatif ke robot -> frame base_link
-```
-
-Transformasi antar frame disediakan TF (`/tf`, `/tf_static`). Di sini TF tree-nya
-berasal dari `my_tf_pkg`:
+So the flow is:
 
 ```text
-world ──(static)──> odom ──(dinamis 30 Hz)──> base_link ──(static)──> laser_frame
+LIDAR sends points relative to the sensor    -> frame laser_frame
+pipeline needs coordinates relative to robot -> frame base_link
 ```
 
-- `world -> odom` statis,
-- `odom -> base_link` dinamis: robot bergerak melingkar radius 1 m
-  (0.5 rad/s); set `robot_angular_speed:=0.0` kalau ingin robot diam,
-- `base_link -> laser_frame` statis: sensor terpasang di robot.
+Transforms between frames are provided by TF (`/tf`, `/tf_static`). Here the TF
+tree comes from `my_tf_pkg`:
 
-Kode transform-nya cuma beberapa baris:
+```text
+world ──(static)──> odom ──(dynamic 30 Hz)──> base_link ──(static)──> laser_frame
+```
+
+- `world -> odom` static,
+- `odom -> base_link` dynamic: the robot moves in a circle of radius 1 m
+  (0.5 rad/s); set `robot_angular_speed:=0.0` if you want the robot to stand still,
+- `base_link -> laser_frame` static: the sensor is mounted on the robot.
+
+The transform code is only a few lines:
 
 ```cpp
-// Ambil TF pada waktu cloud. Idealnya publisher memberi stamp yang SAMA
-// dengan TF yang dipakai saat membuat cloud (lihat catatan di bawah).
+// Get the TF at the cloud's time. Ideally the publisher stamps the cloud with
+// the SAME stamp as the TF used when building it (see the note below).
 auto tf = tf_buffer_->lookupTransform(
   target_frame_, msg->header.frame_id, msg->header.stamp,
   tf2::durationFromSec(0.1));
@@ -170,168 +175,170 @@ auto tf = tf_buffer_->lookupTransform(
 sensor_msgs::msg::PointCloud2 out;
 tf2::doTransform(*msg, out, tf);
 
-// doTransform menimpa header dengan header transform. Pakai stamp TF yang
-// benar-benar dipakai — jangan paksa stamp cloud lama, dan jangan pakai
-// now(): stamp yang lebih baru dari TF bikin lookup berikutnya gagal.
+// doTransform overwrites the header with the transform header. Use the stamp
+// of the TF that was actually used — do not force the old cloud stamp, and do
+// not use now(): a stamp newer than TF makes the next lookup fail.
 out.header.stamp = tf.header.stamp;
 out.header.frame_id = target_frame_;
 ```
 
-Tracking id juga memakai stamp yang sama saat mencari `base_link -> world`,
-supaya posisi objek di `world` konsisten dengan cloud yang sedang diproses.
+ID tracking also uses the same stamp when looking up `base_link -> world`, so
+object positions in `world` stay consistent with the cloud being processed.
 
-> **Jebakan nyata:** publisher sempat memberi stamp `now()` padahal raycast-nya
-> memakai TF terakhir yang usianya beberapa milidetik. Akibatnya stamp cloud
-> selalu sedikit **di depan** TF. Filter dan RViz gagal lookup → kotak kedip
-> dan kadang muncul di frame yang salah. Perbaikannya: stamp cloud = stamp TF
-> yang dipakai (`tf.header.stamp`).
+> **Real trap:** the publisher used to stamp `now()` even though the raycast
+> used the last TF, which was a few milliseconds old. As a result the cloud
+> stamp was always slightly **ahead of** TF. The filter and RViz failed the
+> lookup → boxes blinked and sometimes showed up in the wrong frame. The fix:
+> cloud stamp = the TF stamp that was used (`tf.header.stamp`).
 
-#### Buktinya data benar-benar di frame sensor
+#### Proof that the data really is in the sensor frame
 
-Cloud isinya ruangan **statis** di `world`. Kalau cloud dikirim di `laser_frame`,
-maka dari sudut pandang sensor, ruangan itu tampak **bergeser** saat robot
-bergerak. Centroid cloud di `laser_frame` jadi ≈ **posisi robot yang dinegasikan**:
+The cloud contains a **static** room in `world`. If the cloud is published in
+`laser_frame`, then from the sensor's point of view that room appears to
+**shift** as the robot moves. The cloud centroid in `laser_frame` becomes ≈ the
+**negated robot position**:
 
 ```text
-t=40.7 centroid laser_frame = (-0.313, +0.938) |centroid|=0.989   <- robot ~1 m dari origin
+t=40.7 centroid laser_frame = (-0.313, +0.938) |centroid|=0.989   <- robot ~1 m from origin
 t=43.7 centroid laser_frame = (-0.304, +1.016) |centroid|=1.060
 ```
 
-Kalau masih di `world`, centroid-nya akan selalu ≈ 0 karena ruangannya simetris.
-Inilah cara paling cepat memverifikasi "data saya di frame mana?".
+If it were still in `world`, the centroid would always be ≈ 0 because the room
+is symmetric. This is the fastest way to verify "which frame is my data in?".
 
-Di RViz (Fixed Frame `world`), cloud akan terlihat **diam menempel di ruangan**
-sementara model robot bergerak melewatinya — sesuai fisika, karena ruangannya
-memang diam.
+In RViz (Fixed Frame `world`), the cloud will appear **static, attached to the
+room**, while the robot model moves through it — as physics dictates, since the
+room really is static.
 
-### 1. VoxelGrid — turunkan kepadatan
+### 1. VoxelGrid — reduce density
 
-Membagi ruang jadi kubus kecil (`voxel_size`), lalu wakili tiap kubus dengan
-satu titik. Efeknya: jumlah titik turun drastis, bentuk tetap.
-
-```text
-sebelum: 3445 titik
-sesudah: ~1800 titik (leaf 5 cm)
-```
-
-Di LIDAR asli (ratusan ribu titik/detik), langkah ini **wajib** supaya
-pemrosesan cepat.
-
-### 2. PassThrough — batasi ketinggian
-
-Buang titik di luar rentang `z_min .. z_max`:
+Splits space into small cubes (`voxel_size`) and represents each cube with a
+single point. Effect: the point count drops sharply while the shape stays.
 
 ```text
-z < 0.03  -> di bawah lantai / noise
-z > 2.0   -> plafon / jauh
+before: 3445 points
+after: ~1800 points (5 cm leaf)
 ```
 
-### 3. RANSAC — buang lantai
+In a real LIDAR (hundreds of thousands of points per second) this step is
+**mandatory** to keep processing fast.
 
-Mencari **bidang datar dominan** (`SACMODEL_PLANE`). Bidang yang ketemu dianggap
-lantai, lalu titiknya dibuang. Sisanya = obstacle.
+### 2. PassThrough — limit height
+
+Discard points outside the `z_min .. z_max` range:
 
 ```text
-titik obstacle = semua titik KECUALI inlier bidang
+z < 0.03  -> below the floor / noise
+z > 2.0   -> ceiling / far away
 ```
 
-Ada **dua pengaman**, dan yang kedua sempat jadi bug nyata:
+### 3. RANSAC — remove the floor
 
-1. Kalau normal bidang tidak mendekati sumbu z (`|nz| < 0.8`), berarti RANSAC
-   menemukan **dinding**, bukan lantai.
-2. Kalau bidangnya horizontal tapi **tingginya jauh dari 0** (`|mean_z| > 0.15`),
-   itu bukan lantai. Ini penting karena **cincin atas tabung juga horizontal**:
-   satu cincin tabung (48 titik) adalah bidang datar yang sah. Dulu RANSAC
-   memilih cincin itu, membuangnya, lalu tabung terbelah dua → jumlah cluster
-   naik-turun 3↔4 dan kotak terlihat berkedip.
+Finds the **dominant plane** (`SACMODEL_PLANE`). The plane found is assumed to be
+the floor, and its points are removed. The remainder = obstacles.
 
-Dalam kasus bukan-lantai, dipakai fallback `PassThrough z > 0.10`.
+```text
+obstacle points = all points EXCEPT the plane inliers
+```
 
-### 4. Euclidean clustering — kelompokkan obstacle
+There are **two safeguards**, and the second one was a real bug:
 
-Titik yang berdekatan (jarak < `cluster_tolerance`) dikelompokkan jadi satu
-objek. Hasilnya `std::vector<pcl::PointIndices>`, tiap elemen = satu obstacle.
+1. If the plane normal is not close to the z axis (`|nz| < 0.8`), RANSAC found a
+   **wall**, not the floor.
+2. If the plane is horizontal but **its height is far from 0** (`|mean_z| > 0.15`),
+   it is not the floor. This matters because **the top ring of a tube is
+   horizontal too**: one tube ring (48 points) is a valid plane. Previously
+   RANSAC picked that ring, removed it, and the tube was split in two → the
+   cluster count moved back and forth 3↔4 and the box appeared to blink.
 
-Parameter penting:
+In the not-a-floor case, the fallback is `PassThrough z > 0.10`.
 
-| Parameter | Arti |
+### 4. Euclidean clustering — group obstacles
+
+Points that are close together (distance < `cluster_tolerance`) are grouped into
+one object. The result is `std::vector<pcl::PointIndices>`, each element = one
+obstacle.
+
+Key parameters:
+
+| Parameter | Meaning |
 |---|---|
-| `cluster_tolerance` | jarak maksimum antar titik dalam satu objek |
-| `cluster_min_size` | minimal titik supaya dianggap objek (buang noise) |
-| `cluster_max_size` | maksimal titik (buang objek raksasa) |
+| `cluster_tolerance` | maximum distance between points in one object |
+| `cluster_min_size` | minimum number of points to count as an object (removes noise) |
+| `cluster_max_size` | maximum number of points (removes huge objects) |
 
-### 5. Fit lingkaran — cari pusat objek sebenarnya
+### 5. Circle fit — find the object's true center
 
-Ini bagian yang bikin kotak **tidak goyang** padahal robot berputar.
+This is the part that keeps the box **from wobbling** while the robot rotates.
 
-LIDAR hanya melihat sisi tabung yang menghadap sensor. Centroid dari
-"setengah tabung" itu selalu tertarik ke arah sensor — untuk tabung radius
-30 cm, bias-nya bisa **~25 cm**. Kalau kotak memakai centroid, pusat kotak
-tampak mengorbit mengelilingi tabung asli saat robot berkeliling.
+The LIDAR only sees the side of the tube facing the sensor. The centroid of that
+"half tube" is always pulled toward the sensor — for a tube with a 30 cm radius
+the bias can be **~25 cm**. If the box used the centroid, its center would
+appear to orbit the real tube as the robot goes around.
 
-Solusinya: untuk cluster kecil/kompak, titik-titiknya di-fit ke sebuah
-lingkaran (metode **Kasa**, least squares). Pusat lingkaran hasil fit adalah
-pusat tabung yang sebenarnya, dan diameternya dipakai sebagai ukuran kotak.
-Untuk dinding/objek panjang, fit ditolak (radius atau residual tidak masuk
-akal) dan pipeline kembali memakai AABB biasa.
+The solution: for small/compact clusters, the points are fitted to a circle
+(**Kasa** least-squares method). The fitted circle center is the true tube
+center, and its diameter is used as the box size. For walls/long objects the fit
+is rejected (radius or residual is implausible) and the pipeline falls back to a
+plain AABB.
 
 ```text
-centroid titik terlihat : bias ~25 cm ke arah sensor
-pusat hasil circle fit : meleset ~1-2 cm dari pusat asli
+visible-point centroid  : biased ~25 cm toward the sensor
+circle-fit center       : off by ~1-2 cm from the true center
 ```
 
-## Kotak vs titik: dua hal yang berbeda
+## Boxes vs points: two different things
 
-Ini yang sering bikin bingung saat lihat RViz:
+This is what usually causes confusion in RViz:
 
-| Yang terlihat | Apa sebenarnya |
+| What you see | What it actually is |
 |---|---|
-| **Tabung dari titik-titik** | data asli LIDAR. Tabung = permukaan silinder. LIDAR hanya bisa melihat **permukaan**, bukan isi benda |
-| **Kotak (rangka kawat)** | **bukan benda**, bukan bagian dari scene. Ini kotak anotasi yang dihitung dari titik-titik: pusat + ukuran (untuk tabung, pusat & diameter dari fit lingkaran) |
-| **Label `#0`, `#1`, `#2`** | id objek. Bukti bahwa id menempel pada objek, bukan pada urutan cluster |
+| **Tube made of points** | raw LIDAR data. The tube = cylindrical surface. A LIDAR can only see **surfaces**, not the inside of an object |
+| **Box (wireframe)** | **not an object**, not part of the scene. It is an annotation box computed from the points: center + size (for tubes, the center and diameter come from the circle fit) |
+| **Labels `#0`, `#1`, `#2`** | object id. Proof that the id sticks to the object, not to cluster order |
 
-Jadi kotak selalu **membungkus** tabung karena dia memang dibuat dari titik-titik
-itu. Kalau kotaknya dimatikan, kamu hanya melihat data asli LIDAR:
+So the box always **wraps** the tube because it is in fact built from those
+points. If you turn the boxes off, you only see the raw LIDAR data:
 
 ```bash
 ros2 launch my_lidar_pkg lidar_demo.launch.py --ros-args \
   -r __node:=pointcloud_filter -p show_boxes:=false
 ```
 
-## Kenapa kotak tidak kelap-kelip / goyang
+## Why the boxes do not flicker / shake
 
-Beberapa bug nyata yang sempat muncul, dan perbaikannya:
+Several real bugs that showed up, and their fixes:
 
-| Masalah | Penyebab | Perbaikan |
+| Problem | Cause | Fix |
 |---|---|---|
-| Warna lompat antar objek | `id` marker = **urutan cluster**, dan urutan berubah tiap frame | objek dilacak: `id` diberikan dari **jarak pusat** ke track sebelumnya |
-| Kotak hilang lalu muncul | tiap frame kirim `DELETEALL` dulu | hapus hanya id yang benar-benar hilang (`DELETE` per id), `lifetime = 0` |
-| Ukuran kotak berdenyut | kuantisasi `VoxelGrid` (leaf 5 cm) | ukuran kotak dihaluskan (EMA) |
-| **Semua kotak berkedip** | cloud di-stamp `now()`, beberapa ms **di depan TF**. Lookup TF di stamp itu gagal → marker kadang tidak bisa ditransform RViz | cloud di-stamp dengan **stamp TF yang dipakai raycast**, bukan `now()` |
-| **Kotak bergerak sendiri** | centroid "setengah tabung" bias ~25 cm ke arah sensor; AABB di `base_link` ikut berputar bersama robot | fit lingkaran + marker dipublish di frame **`world`** + EMA |
-| Kotak hilang saat objek terhalang | track langsung dihapus | `max_missed_frames = 50` (5 detik), id dipakai lagi saat objek muncul |
+| Colors jump between objects | marker `id` = **cluster order**, and the order changes every frame | objects are tracked: `id` is assigned from the **center distance** to the previous track |
+| Box disappears then reappears | each frame sent `DELETEALL` first | delete only the ids that are truly gone (`DELETE` per id), `lifetime = 0` |
+| Box size pulses | `VoxelGrid` quantization (5 cm leaf) | box size is smoothed (EMA) |
+| **All boxes flicker** | the cloud is stamped `now()`, a few ms **ahead of TF**. The TF lookup at that stamp fails → markers sometimes cannot be transformed by RViz | the cloud is stamped with the **TF stamp used by the raycast**, not `now()` |
+| **Boxes move on their own** | the "half tube" centroid is biased ~25 cm toward the sensor; the AABB in `base_link` rotates with the robot | circle fit + markers published in the **`world`** frame + EMA |
+| Box disappears when an object is occluded | the track was deleted immediately | `max_missed_frames = 50` (5 seconds), the id is reused when the object reappears |
 
-Hasilnya (robot berputar 0.5 rad/s, tabung ketiga bergerak aktif):
+Result (robot rotating at 0.5 rad/s, third tube actively moving):
 
 ```text
-jumlah kotak        : 3 di setiap frame (kadang 2 saat satu objek benar-benar terhalang)
-id                  : hanya 0, 1, 2 selama 60 frame
-error pusat kotak   : ~1-2 cm rata-rata untuk tabung diam (sebelumnya ~30 cm)
-ukuran kotak        : ~0.50 m & ~0.60 m sesuai diameter asli
-warning TF / blink  : 0 extrapolation error
+number of boxes     : 3 in every frame (sometimes 2 when one object is truly occluded)
+id                  : only 0, 1, 2 across 60 frames
+box center error    : ~1-2 cm on average for static tubes (previously ~30 cm)
+box size            : ~0.50 m & ~0.60 m matching the actual diameter
+TF warning / blink  : 0 extrapolation error
 ```
 
-Satu hal yang **boleh** berubah: kalau tabung yang bergerak menutupi tabung
-lain, kotak objek yang tertutup memang bisa hilang sesaat. Itu bukan bug —
-sensor memang tidak melihatnya. Id-nya tetap dipertahankan supaya tidak
-berganti warna saat muncul lagi.
+One thing that **may** change: if the moving tube occludes another tube, the box
+of the hidden object can disappear for a moment. That is not a bug — the sensor
+genuinely does not see it. Its id is preserved so it does not change color when
+it reappears.
 
-Pencocokan id ini sebenarnya adalah **awal dari object tracking**: kalau nanti
-ditambah prediksi gerak (Kalman filter), inilah fondasinya.
+This id matching is really the **beginning of object tracking**: adding motion
+prediction (a Kalman filter) later would build on exactly this foundation.
 
 ## Namespace & remapping
 
-Semua node dijalankan di namespace `robot1`, jadi topic-nya otomatis ber-prefix:
+All nodes run in the `robot1` namespace, so topics are automatically prefixed:
 
 ```text
 /robot1/points
@@ -339,7 +346,7 @@ Semua node dijalankan di namespace `robot1`, jadi topic-nya otomatis ber-prefix:
 /robot1/obstacles
 ```
 
-Di launch cukup satu argumen:
+In the launch file, one argument is enough:
 
 ```python
 Node(
@@ -350,11 +357,11 @@ Node(
 )
 ```
 
-Ini penting untuk **multi-robot**: robot kedua cukup `namespace='robot2'`,
-dan `/robot2/points` tidak akan bertabrakan dengan `/robot1/points`.
+This matters for **multi-robot** setups: a second robot only needs
+`namespace='robot2'`, and `/robot2/points` will not clash with `/robot1/points`.
 
-Remapping juga bisa lewat CLI, misalnya untuk menjalankan dua filter sekaligus
-dengan nama topic berbeda:
+Remapping also works from the CLI, for example to run two filters at once with
+different topic names:
 
 ```bash
 ros2 run my_lidar_pkg pointcloud_filter --ros-args -r points:=/robot1/points_remapped
@@ -362,17 +369,17 @@ ros2 run my_lidar_pkg pointcloud_filter --ros-args -r points:=/robot1/points_rem
 
 ## Output
 
-| Topic | Tipe | Frame | Isi |
+| Topic | Type | Frame | Contents |
 |---|---|---|---|
-| `/robot1/points` | `sensor_msgs/PointCloud2` | `laser_frame` | cloud mentah dari LIDAR sintetis |
-| `/robot1/points_filtered` | `sensor_msgs/PointCloud2` | `base_link` | obstacle, warna beda per cluster |
-| `/robot1/obstacles` | `visualization_msgs/MarkerArray` | `base_link` | rangka kawat kotak pembatas + label id per obstacle |
+| `/robot1/points` | `sensor_msgs/PointCloud2` | `laser_frame` | raw cloud from the synthetic LIDAR |
+| `/robot1/points_filtered` | `sensor_msgs/PointCloud2` | `base_link` | obstacles, a different color per cluster |
+| `/robot1/obstacles` | `visualization_msgs/MarkerArray` | `base_link` | wireframe bounding boxes + id label per obstacle |
 
-Semua topic pakai **`rclcpp::SensorDataQoS()`** = `best_effort`, depth 5.
-Itu QoS standar untuk data sensor: lebih baik kehilangan beberapa frame
-daripada tertahan menunggu.
+All topics use **`rclcpp::SensorDataQoS()`** = `best_effort`, depth 5. That is
+the standard QoS for sensor data: better to lose a few frames than to stall
+while waiting.
 
-## Build & jalankan
+## Build & run
 
 ```bash
 cd ~/ros2_ws
@@ -381,109 +388,110 @@ source install/setup.bash
 ros2 launch my_lidar_pkg lidar_demo.launch.py
 ```
 
-Launch ini otomatis meng-include `my_tf_pkg/launch/tf_demo.launch.py`
-(versi `use_rviz:=false`) supaya TF tree `world -> odom -> base_link ->
-laser_frame` tersedia. Jadi kamu tidak perlu menjalankan TF demo terpisah.
+This launch file automatically includes `my_tf_pkg/launch/tf_demo.launch.py`
+(the `use_rviz:=false` variant) so that the TF tree
+`world -> odom -> base_link -> laser_frame` is available. You do not need to run
+the TF demo separately.
 
-Tanpa RViz:
+Without RViz:
 
 ```bash
 ros2 launch my_lidar_pkg lidar_demo.launch.py use_rviz:=false
 ```
 
-Kalau ingin mematikan gerak robot (sensor diam di tempat):
+To stop the robot motion (sensor fixed in place):
 
 ```bash
 ros2 launch my_lidar_pkg lidar_demo.launch.py robot_angular_speed:=0.0
 ```
 
-## Hasil tes
+## Test results
 
 ```text
 topic                     : /robot1/points, /robot1/points_filtered, /robot1/obstacles
 frame /robot1/points      : laser_frame
 frame /robot1/points_filtered : base_link
-frame /robot1/obstacles   : world (kotak tidak ikut berputar bersama robot)
+frame /robot1/obstacles   : world (boxes do not rotate with the robot)
 /robot1/points            : ~10 Hz
-titik mentah              : ~3000 (5760 sinar, sisanya tidak kena apa-apa)
-setelah filter            : ~220-340
-cluster                   : 2-3 (3 = normal; 2 saat satu objek terhalang)
-marker /robot1/obstacles  : id 0/1/2 tetap (tabung bergerak tetap pegang id-nya)
-titik sisi belakang tabung: 0  (bukti occlusion seperti LIDAR asli)
-warning TF                : 0
+raw points                : ~3000 (5760 rays, the rest hit nothing)
+after filtering           : ~220-340
+clusters                  : 2-3 (3 = normal; 2 when one object is occluded)
+markers /robot1/obstacles : ids 0/1/2 stay fixed (the moving tube keeps its id)
+back-side tube points     : 0  (proof of occlusion like a real LIDAR)
+TF warnings               : 0
 ```
 
-Catatan: jumlah cluster boleh sesekali jadi 2. Itu **bukan bug** — tabung yang
-bergerak kadang menutupi tabung diam dari sudut pandang sensor, persis seperti
-LIDAR sungguhan. Id objek tetap dipertahankan (toleransi `max_missed_frames`)
-supaya tidak ganti-ganti warna hanya karena terhalang sesaat.
+Note: the cluster count may occasionally drop to 2. That is **not a bug** — the
+moving tube sometimes hides a static tube from the sensor's viewpoint, exactly
+like a real LIDAR. Object ids are preserved (the `max_missed_frames`
+tolerance) so colors do not change just because something was briefly occluded.
 
-## Coba sendiri
+## Try it yourself
 
 ```bash
-# lihat frekuensi (namespace!)
+# check the frequency (namespace!)
 ros2 topic hz /robot1/points
 
-# frame cloud mentah vs hasil filter
+# frame of the raw cloud vs the filtered result
 ros2 topic echo /robot1/points --once --field header
 ros2 topic echo /robot1/points_filtered --once --field header
 
-# jumlah marker
+# number of markers
 ros2 topic echo /robot1/obstacles --once | grep -c "ns: obstacles"
 
-# bukti id menempel pada objek (lihat text #0 #1 #2 stabil)
+# proof that the id sticks to the object (watch text #0 #1 #2 stay stable)
 ros2 topic echo /robot1/obstacles --once | grep -E "^\s+text:|^\s+id:"
 
-# lihat TF robot bergerak
+# watch the robot TF move
 ros2 run tf2_ros tf2_echo world laser_frame
 ```
 
-Ubah parameter lewat launch (contoh: cluster lebih longgar):
+Change parameters through the launch file (example: looser clustering):
 
 ```bash
 ros2 launch my_lidar_pkg lidar_demo.launch.py --ros-args \
   -r __node:=pointcloud_filter -p cluster_tolerance:=0.3
 ```
 
-Atau ubah di `launch/lidar_demo.launch.py`.
+Or edit them directly in `launch/lidar_demo.launch.py`.
 
-## Kenapa ini penting untuk JD
+## Why this matters for the job description
 
-JD meminta "mengolah data LIDAR point cloud". Skill yang dilatih di sini
-adalah inti pekerjaannya:
+The job description asks for "processing LIDAR point cloud data". The skills
+practiced here are the core of that work:
 
-| Yang dilatih | Dipakai di kerja |
+| What is practiced | Where it is used on the job |
 |---|---|
-| `sensor_msgs/PointCloud2` | semua driver LIDAR |
-| VoxelGrid / PassThrough | preprocessing standar |
-| RANSAC ground removal | memisahkan lantai vs obstacle |
-| Euclidean clustering | deteksi objek/rintangan |
-| **`tf2_sensor_msgs::doTransform`** | **data sensor selalu di frame sensor** |
-| **namespace** | **satu sistem banyak robot/sensor** |
-| QoS `best_effort` | data sensor real-time |
-| MarkerArray | visualisasi hasil untuk tim lain |
+| `sensor_msgs/PointCloud2` | every LIDAR driver |
+| VoxelGrid / PassThrough | standard preprocessing |
+| RANSAC ground removal | separating floor from obstacles |
+| Euclidean clustering | object/obstacle detection |
+| **`tf2_sensor_msgs::doTransform`** | **sensor data always lives in the sensor frame** |
+| **namespace** | **one system, many robots/sensors** |
+| QoS `best_effort` | real-time sensor data |
+| MarkerArray | visualizing results for other teams |
 
-## Langkah berikutnya
+## Next steps
 
-1. **rosbag2**: rekam `/robot1/points` + `/tf`, putar ulang sambil tuning
-   parameter tanpa menjalankan simulator.
-2. **Kamera + cv_bridge**: proyeksikan point cloud ke image.
-3. **rosbridge + dashboard web**: tampilkan jumlah obstacle & stream di browser.
-4. **Testing**: gtest untuk fungsi clustering, launch_test untuk topic.
+1. **rosbag2**: record `/robot1/points` + `/tf`, then replay while tuning
+   parameters without running the simulator.
+2. **Camera + cv_bridge**: project the point cloud onto an image.
+3. **rosbridge + web dashboard**: show obstacle counts and a stream in the browser.
+4. **Testing**: gtest for the clustering functions, launch_test for topics.
 
-## Error umum
+## Common errors
 
-| Gejala | Penyebab |
+| Symptom | Cause |
 |---|---|
-| cloud kosong / hanya lantai | `z_min`/`z_max` salah, atau RANSAC membuang semuanya |
-| cluster 1 raksasa | `cluster_tolerance` terlalu besar |
-| banyak cluster kecil | `cluster_min_size` terlalu kecil |
-| RViz error `No transform from [laser_frame]` | `my_tf_pkg` tidak jalan / namespace salah |
-| cloud tidak tampil di RViz | header stamp 0 (efek `doTransform`) — kembalikan stamp asli |
-| **kotak kelap-kelip / warna lompat** | `id` dari urutan cluster + `DELETEALL` tiap frame + ukuran berdenyut |
-| **jumlah cluster naik-turun** | RANSAC membuang cincin horizontal obstacle (dianggap lantai) — cek `mean_z` inlier |
-| **RViz tidak muncul sama sekali** | `launch_arguments` di `IncludeLaunchDescription` bersifat **global**, jadi `use_rviz:=false` untuk TF demo ikut mematikan RViz kita — bungkus include dengan `GroupAction(scoped=True)` |
-| semua titik menumpuk di origin | cloud masih di `world`, bukan `laser_frame` |
-| `tf2_sensor_msgs has not been declared` | `doTransform` ada di namespace `tf2`, bukan `tf2_sensor_msgs` |
-| compile lama | PCL template; build pertama memang berat |
-| `pcl_conversions` tidak ketemu | `find_package(pcl_conversions REQUIRED)` belum ada |
+| empty cloud / floor only | wrong `z_min`/`z_max`, or RANSAC removed everything |
+| one giant cluster | `cluster_tolerance` too large |
+| many small clusters | `cluster_min_size` too small |
+| RViz error `No transform from [laser_frame]` | `my_tf_pkg` not running / wrong namespace |
+| cloud not shown in RViz | header stamp 0 (an effect of `doTransform`) — restore the original stamp |
+| **boxes flicker / colors jump** | `id` from cluster order + `DELETEALL` every frame + pulsing size |
+| **cluster count fluctuates** | RANSAC removes a horizontal ring of an obstacle (treated as floor) — check the inlier `mean_z` |
+| **RViz does not show up at all** | `launch_arguments` in `IncludeLaunchDescription` are **global**, so `use_rviz:=false` for the TF demo also disables our RViz — wrap the include in `GroupAction(scoped=True)` |
+| all points pile up at the origin | the cloud is still in `world`, not `laser_frame` |
+| `tf2_sensor_msgs has not been declared` | `doTransform` lives in the `tf2` namespace, not `tf2_sensor_msgs` |
+| slow compile | PCL templates; the first build is genuinely heavy |
+| `pcl_conversions` not found | `find_package(pcl_conversions REQUIRED)` is missing |

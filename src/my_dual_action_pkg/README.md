@@ -1,16 +1,16 @@
 # my_dual_action_pkg
 
-Demo **dua action berbeda yang berjalan bersamaan**:
+Demo of **two different actions running concurrently**:
 
-| Action | Tipe | Arah | Delay default |
+| Action | Type | Direction | Default delay |
 | --- | --- | --- | --- |
-| `/count_up` | `my_interfaces/action/CountTo` | naik `1, 2, 3, ... target` | 200 ms |
-| `/count_down` | `my_interfaces/action/CountDown` | turun `start, start-1, ..., 1` | 700 ms |
+| `/count_up` | `my_interfaces/action/CountTo` | counts up `1, 2, 3, ... target` | 200 ms |
+| `/count_down` | `my_interfaces/action/CountDown` | counts down `start, start-1, ..., 1` | 700 ms |
 
-Satu node server punya **dua action server**. Satu node client mengirim
-**dua goal sekaligus**, lalu kedua goal dieksekusi bersamaan.
+A single server node has **two action servers**. A single client node sends
+**two goals at once**, and both goals execute concurrently.
 
-## Struktur
+## Structure
 
 ```text
 src/my_interfaces/action/
@@ -50,7 +50,7 @@ int32 total
 int32 current
 ```
 
-Keduanya didaftarkan di `my_interfaces/CMakeLists.txt`:
+Both are registered in `my_interfaces/CMakeLists.txt`:
 
 ```cmake
 rosidl_generate_interfaces(${PROJECT_NAME}
@@ -60,9 +60,9 @@ rosidl_generate_interfaces(${PROJECT_NAME}
 )
 ```
 
-## Server: 2 action dalam 1 node
+## Server: 2 actions in 1 node
 
-Bagian penting di `src/dual_action_server.cpp`:
+Key parts of `src/dual_action_server.cpp`:
 
 ```cpp
 using CountUp = my_interfaces::action::CountTo;
@@ -74,7 +74,7 @@ rclcpp::CallbackGroup::SharedPtr up_group_;
 rclcpp::CallbackGroup::SharedPtr down_group_;
 ```
 
-Dua server dibuat dengan nama action berbeda:
+Two servers are created with different action names:
 
 ```cpp
 up_server_ = rclcpp_action::create_server<CountUp>(
@@ -84,14 +84,14 @@ down_server_ = rclcpp_action::create_server<CountDown>(
   this, "count_down", ..., down_group_);
 ```
 
-Masing-masing punya 3 callback + 1 fungsi eksekusi:
+Each one has 3 callbacks + 1 execute function:
 
 | Action | goal | cancel | accepted | execute |
 | --- | --- | --- | --- | --- |
 | up | `handle_up_goal` | `handle_up_cancel` | `handle_up_accepted` | `execute_up` |
 | down | `handle_down_goal` | `handle_down_cancel` | `handle_down_accepted` | `execute_down` |
 
-`handle_accepted` memanggil `execute` langsung (tanpa `std::thread` manual):
+`handle_accepted` calls `execute` directly (no manual `std::thread`):
 
 ```cpp
 void handle_up_accepted(const std::shared_ptr<GHUp> goal_handle)
@@ -100,7 +100,7 @@ void handle_up_accepted(const std::shared_ptr<GHUp> goal_handle)
 }
 ```
 
-Supaya dua `execute` bisa berjalan bersamaan:
+So that both `execute` calls can run concurrently:
 
 ```cpp
 up_group_ = create_callback_group(rclcpp::CallbackGroupType::Reentrant);
@@ -109,23 +109,23 @@ down_group_ = create_callback_group(rclcpp::CallbackGroupType::Reentrant);
 rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions(), 4);
 ```
 
-`Reentrant` membuat callback dalam group yang sama boleh tumpang tindih.
-`MultiThreadedExecutor` menyediakan thread untuk benar-benar menjalankannya.
+`Reentrant` allows callbacks in the same group to overlap.
+`MultiThreadedExecutor` provides the threads to actually run them.
 
-> Kalau executor hanya 1 thread, dua goal akan **antre**, walaupun group-nya
-> `Reentrant`. Kalau group-nya `MutuallyExclusive`, satu action bisa menahan
-> action lain.
+> If the executor has only 1 thread, the two goals will **queue**, even if the
+> group is `Reentrant`. If the group is `MutuallyExclusive`, one action can block
+> the other.
 
-## Client: kirim dua goal sekaligus
+## Client: send two goals at once
 
-Client punya dua action client:
+The client has two action clients:
 
 ```cpp
 up_client_ = rclcpp_action::create_client<CountUp>(this, "count_up");
 down_client_ = rclcpp_action::create_client<CountDown>(this, "count_down");
 ```
 
-Lalu kedua goal dikirim **sebelum** menunggu hasil:
+Both goals are then sent **before** waiting for results:
 
 ```cpp
 void send_both_goals(int32_t up_target, int32_t down_start)
@@ -136,9 +136,9 @@ void send_both_goals(int32_t up_target, int32_t down_start)
 }
 ```
 
-Setiap goal memakai `SendGoalOptions` dengan `feedback_callback` dan
-`result_callback`. Penghitung `pending_goals_` dipakai untuk mengetahui kapan
-keduanya selesai:
+Each goal uses `SendGoalOptions` with a `feedback_callback` and
+`result_callback`. The `pending_goals_` counter is used to know when both
+have finished:
 
 ```cpp
 void goal_finished(const char * name)
@@ -150,26 +150,26 @@ void goal_finished(const char * name)
 }
 ```
 
-Main-nya cukup satu thread:
+The `main` function needs only one thread:
 
 ```cpp
 node->send_both_goals(up_target, down_start);
 rclcpp::spin_until_future_complete(node, node->all_done_future());
 ```
 
-Yang paralel adalah **eksekusi di server**. Client hanya menerima feedback dari
-dua goal secara bergantian.
+What runs in parallel is the **execution on the server**. The client only
+receives feedback from the two goals alternately.
 
-## Parameter server
+## Server parameters
 
-| Parameter | Default | Arti |
+| Parameter | Default | Meaning |
 | --- | --- | --- |
-| `up_delay_ms` | `200` | jeda per angka untuk `/count_up` (cepat) |
-| `down_delay_ms` | `700` | jeda per angka untuk `/count_down` (lambat) |
-| `startup_delay_ms` | `100` | jeda sebelum mulai menghitung |
-| `max_target` | `50` | batas nilai `target` / `start` |
+| `up_delay_ms` | `200` | delay per number for `/count_up` (fast) |
+| `down_delay_ms` | `700` | delay per number for `/count_down` (slow) |
+| `startup_delay_ms` | `100` | delay before counting starts |
+| `max_target` | `50` | limit for the `target` / `start` value |
 
-Parameter divalidasi lewat `add_on_set_parameters_callback`:
+Parameters are validated via `add_on_set_parameters_callback`:
 
 ```bash
 ros2 param set /dual_action_server up_delay_ms 100
@@ -198,29 +198,29 @@ Terminal 2:
 ros2 run my_dual_action_pkg dual_action_client 8 8
 ```
 
-Format argumen:
+Argument format:
 
 ```text
 dual_action_client <up_target> <down_start>
 ```
 
-Contoh lain:
+Another example:
 
 ```bash
-# UP cepat menghitung sampai 20, DOWN lambat dari 5
+# UP counts quickly up to 20, DOWN counts slowly from 5
 ros2 run my_dual_action_pkg dual_action_client 20 5
 ```
 
-Lewat launch (server + client sekaligus):
+Via launch (server + client together):
 
 ```bash
 ros2 launch my_dual_action_pkg dual_action_demo.launch.py \
   up_target:=8 down_start:=8 up_delay_ms:=200 down_delay_ms:=700
 ```
 
-## Hasil yang terlihat
+## Observed results
 
-Dengan `up_target=8`, `down_start=8`, `up_delay_ms=200`,
+With `up_target=8`, `down_start=8`, `up_delay_ms=200`,
 `down_delay_ms=700`:
 
 ```text
@@ -244,44 +244,44 @@ Dengan `up_target=8`, `down_start=8`, `up_delay_ms=200`,
 [DOWN] RESULT: SUCCEEDED, total=8
 ```
 
-Yang membuktikan keduanya berjalan bersamaan:
+What proves both run concurrently:
 
-- feedback `UP` dan `DOWN` **selang-seling** di waktu yang sama,
-- `UP` sudah `SUCCEEDED` ketika `DOWN` masih di angka 5,
-- di log server, dua `execute` tercatat di **thread berbeda**.
+- `UP` and `DOWN` feedback **interleave** at the same time,
+- `UP` is already `SUCCEEDED` while `DOWN` is still at 5,
+- in the server log, the two `execute` calls are recorded on **different threads**.
 
-Perkiraan waktu:
+Estimated timing:
 
-| Waktu | UP (200 ms) | DOWN (700 ms) |
+| Time | UP (200 ms) | DOWN (700 ms) |
 | --- | --- | --- |
 | 0.0 s | feedback 1 | feedback 8 |
-| 0.4 s | feedback 3 | feedback 8 (masih) |
+| 0.4 s | feedback 3 | feedback 8 (still) |
 | 0.7 s | feedback 4 | feedback 7 |
-| 1.6 s | feedback 8 + selesai | feedback 6 |
-| 5.6 s | — | feedback 1 + selesai |
+| 1.6 s | feedback 8 + done | feedback 6 |
+| 5.6 s | — | feedback 1 + done |
 
-## Eksperimen
+## Experiments
 
-1. **Ubah jadi single-threaded** — ganti `main()` server menjadi:
+1. **Make it single-threaded** — change the server `main()` to:
 
    ```cpp
    rclcpp::spin(std::make_shared<DualActionServer>());
    ```
 
-   Dua goal tidak akan benar-benar paralel; satu `execute` menahan yang lain.
+   The two goals will no longer be truly parallel; one `execute` blocks the other.
 
-2. **Group sama** — berikan `up_group_` ke server `count_down`. Dengan
-   `MutuallyExclusive`, action kedua menunggu action pertama.
+2. **Same group** — pass `up_group_` to the `count_down` server. With
+   `MutuallyExclusive`, the second action waits for the first.
 
-3. **Beda delay** — coba `down_delay_ms:=100` dan `up_delay_ms:=1000`, lalu
-   lihat mana yang selesai duluan.
+3. **Different delays** — try `down_delay_ms:=100` and `up_delay_ms:=1000`, then
+   see which one finishes first.
 
-4. **`max_target`** — kirim `up_target` lebih besar dari `max_target`; server
-   menolak goal dan client langsung mencatat `goal ditolak server`.
+4. **`max_target`** — send an `up_target` greater than `max_target`; the server
+   rejects the goal and the client immediately logs `goal ditolak server`.
 
-## Catatan
+## Notes
 
-- Dua action = dua object server, masing-masing punya 3 callback + `execute`.
-- Nama action harus unik dalam satu node (`count_up`, `count_down`).
-- Tipe action boleh sama atau berbeda; di demo ini sengaja berbeda.
-- Jumlah callback/execute bertambah seiring jumlah action, tetapi polanya sama.
+- Two actions = two server objects, each with 3 callbacks + `execute`.
+- Action names must be unique within a node (`count_up`, `count_down`).
+- Action types may be the same or different; in this demo they are intentionally different.
+- The number of callbacks/execute functions grows with the number of actions, but the pattern stays the same.

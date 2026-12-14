@@ -1,45 +1,45 @@
 # my_tf_pkg
 
-Demo **TF2 + URDF + RViz** versi 2D (C++).
+A 2D demo of **TF2 + URDF + RViz** in C++.
 
-Tujuan package ini: memahami bagaimana ROS 2 menyimpan hubungan antar frame
-koordinat, lalu memvisualisasikannya sebagai robot di RViz.
+The goal of this package is to understand how ROS 2 stores the relationships
+between coordinate frames, then visualize them as a robot in RViz.
 
-## Pohon frame
+## Frame tree
 
 ```text
 world
 └── odom                    (static TF)
-    └── base_link           (dynamic TF, robot bergerak)
-        ├── laser_frame     (fixed joint dari URDF)
-        └── camera_frame    (fixed joint dari URDF)
+    └── base_link           (dynamic TF, robot is moving)
+        ├── laser_frame     (fixed joint from URDF)
+        └── camera_frame    (fixed joint from URDF)
 ```
 
-Siapa yang mempublish apa:
+Who publishes what:
 
-| Transform | Sumber | Jenis |
+| Transform | Source | Type |
 |---|---|---|
-| `world -> odom` | `static_transform_publisher` | statis, topic `/tf_static` |
-| `odom -> base_link` | node `odom_broadcaster` (C++) | dinamis, topic `/tf` |
-| `base_link -> laser_frame` | `robot_state_publisher` dari URDF | fixed joint |
-| `base_link -> camera_frame` | `robot_state_publisher` dari URDF | fixed joint |
+| `world -> odom` | `static_transform_publisher` | static, topic `/tf_static` |
+| `odom -> base_link` | node `odom_broadcaster` (C++) | dynamic, topic `/tf` |
+| `base_link -> laser_frame` | `robot_state_publisher` from URDF | fixed joint |
+| `base_link -> camera_frame` | `robot_state_publisher` from URDF | fixed joint |
 
-Kenapa `world -> odom` dipisah dari `odom -> base_link`?
+Why separate `world -> odom` from `odom -> base_link`?
 
-- `odom` adalah frame **kontinu tapi bisa drift** (odometri),
-- `world`/`map` adalah frame **global yang tidak drift**,
-- di Nav2 nanti ada `map -> odom -> base_link`. Memisahkan `odom` sejak awal
-  membuat struktur ini terasa natural.
+- `odom` is a frame that is **continuous but can drift** (odometry),
+- `world`/`map` is a **global frame that does not drift**,
+- in Nav2 you will later have `map -> odom -> base_link`. Separating `odom`
+  from the start makes this structure feel natural.
 
-## Struktur
+## Structure
 
 ```text
 src/my_tf_pkg/
 ├── src/
-│   ├── odom_broadcaster.cpp   # publish TF dinamis odom -> base_link
-│   └── tf_listener.cpp        # baca TF world -> laser_frame
+│   ├── odom_broadcaster.cpp   # publish the dynamic TF odom -> base_link
+│   └── tf_listener.cpp        # read the TF world -> laser_frame
 ├── urdf/
-│   └── simple_robot.urdf      # badan, laser, kamera
+│   └── simple_robot.urdf      # body, laser, camera
 ├── rviz/
 │   └── tf_demo.rviz           # Grid + TF + RobotModel, fixed frame world
 ├── launch/
@@ -63,113 +63,113 @@ source install/setup.bash
 ros2 launch my_tf_pkg tf_demo.launch.py
 ```
 
-Yang dijalankan launch:
+What the launch file starts:
 
-1. `static_transform_publisher` untuk `world -> odom`,
-2. `robot_state_publisher` yang membaca URDF dan mempublish `/robot_description`
-   + TF joint fixed,
-3. `odom_broadcaster` (robot bergerak melingkar),
-4. `tf_listener` (membaca TF dan log posisi),
-5. `rviz2` dengan config `tf_demo.rviz`.
+1. `static_transform_publisher` for `world -> odom`,
+2. `robot_state_publisher`, which reads the URDF and publishes
+   `/robot_description` plus the TF for fixed joints,
+3. `odom_broadcaster` (the robot moves in a circle),
+4. `tf_listener` (reads the TF and logs the position),
+5. `rviz2` with the `tf_demo.rviz` config.
 
-Parameter launch:
+Launch parameters:
 
-| Argumen | Default | Arti |
+| Argument | Default | Meaning |
 |---|---|---|
-| `use_rviz` | `true` | buka RViz atau tidak |
-| `radius` | `1.0` | radius lintasan melingkar (meter) |
-| `angular_speed` | `0.5` | kecepatan sudut (rad/s) |
-| `publish_rate` | `30.0` | frekuensi TF dinamis (Hz) |
+| `use_rviz` | `true` | whether to open RViz |
+| `radius` | `1.0` | radius of the circular path (meters) |
+| `angular_speed` | `0.5` | angular speed (rad/s) |
+| `publish_rate` | `30.0` | frequency of the dynamic TF (Hz) |
 
-Contoh tanpa RViz (untuk cek TF saja):
+Example without RViz (to check TF only):
 
 ```bash
 ros2 launch my_tf_pkg tf_demo.launch.py use_rviz:=false
 ```
 
-Robot lebih cepat:
+Faster robot:
 
 ```bash
 ros2 launch my_tf_pkg tf_demo.launch.py radius:=2.0 angular_speed:=1.0
 ```
 
-## Yang terlihat di RViz
+## What you see in RViz
 
-- **Grid** di bidang XY,
-- **TF** menampilkan sumbu dan nama frame: `world`, `odom`, `base_link`,
+- **Grid** on the XY plane,
+- **TF** showing the axes and frame names: `world`, `odom`, `base_link`,
   `laser_frame`, `camera_frame`,
-- **RobotModel** menampilkan badan biru, laser merah, dan kamera hijau,
-- robot bergerak melingkar; sumbu `base_link` ikut berputar mengikuti yaw.
+- **RobotModel** showing a blue body, a red laser, and a green camera,
+- the robot moving in a circle; the `base_link` axes rotate along with the yaw.
 
-Kalau RobotModel tidak muncul:
+If RobotModel does not appear:
 
-1. cek **Fixed Frame** di Global Options = `world`,
-2. cek **Description Topic** = `/robot_description`,
-3. cek `ros2 topic echo /robot_description --once` ada isinya,
-4. cek `ros2 run tf2_tools view_frames` untuk melihat tree.
+1. check that **Fixed Frame** under Global Options is `world`,
+2. check that **Description Topic** is `/robot_description`,
+3. check that `ros2 topic echo /robot_description --once` returns data,
+4. run `ros2 run tf2_tools view_frames` to inspect the tree.
 
-## Verifikasi dari CLI
+## Verifying from the CLI
 
-### Lihat transform tertentu
+### Inspect a specific transform
 
 ```bash
 ros2 run tf2_ros tf2_echo world laser_frame
 ```
 
-Output berisi translation dan rotation, diperbarui terus.
+The output contains translation and rotation and keeps updating.
 
 ```bash
 ros2 run tf2_ros tf2_echo odom base_link
 ```
 
-### Lihat seluruh tree
+### Inspect the whole tree
 
 ```bash
 ros2 run tf2_tools view_frames
 xdg-open frames_*.pdf
 ```
 
-Atau langsung:
+Or directly:
 
 ```bash
 ros2 run tf2_tools view_frames --help
 ```
 
-### Lihat isi topic TF
+### Inspect the contents of the TF topics
 
 ```bash
 ros2 topic echo /tf --once
 ros2 topic echo /tf_static --once
 ```
 
-- `/tf` = transform dinamis, dikirim terus-menerus,
-- `/tf_static` = transform statis, dikirim sekali dengan QoS
-  `transient_local` sehingga subscriber baru tetap menerimanya.
+- `/tf` = dynamic transforms, sent continuously,
+- `/tf_static` = static transforms, sent once with the `transient_local` QoS
+  so that new subscribers still receive them.
 
-### Cek frekuensi
+### Check the frequency
 
 ```bash
 ros2 topic hz /tf
 ```
 
-Harusnya sekitar `publish_rate` (default 30 Hz).
+It should be around `publish_rate` (default 30 Hz).
 
-## Konsep penting
+## Key concepts
 
-### Frame dan transform
+### Frames and transforms
 
-TF menjawab pertanyaan:
+TF answers the question:
 
-> “Posisi suatu titik/frame di frame lain itu di mana, dan menghadap ke mana?”
+> "Where is a given point/frame relative to another frame, and which way is it facing?"
 
-Transform punya:
+A transform has:
 
-- **translation** `(x, y, z)` dalam meter,
-- **rotation** dalam quaternion `(x, y, z, w)`,
-- **timestamp**,
-- **frame_id** (parent) dan **child_frame_id** (child).
+- **translation** `(x, y, z)` in meters,
+- **rotation** as a quaternion `(x, y, z, w)`,
+- a **timestamp**,
+- a **frame_id** (parent) and **child_frame_id** (child).
 
-Arah bacanya: `parent -> child`.
+The direction reads: `parent -> child`.
 
 ```cpp
 tf.header.frame_id = odom_frame_;   // parent
@@ -181,25 +181,25 @@ tf.child_frame_id = base_frame_;   // child
 | | Static | Dynamic |
 |---|---|---|
 | Topic | `/tf_static` | `/tf` |
-| Dikirim | sekali | terus-menerus |
+| Sent | once | continuously |
 | QoS | `transient_local` | `volatile` |
-| Contoh | posisi sensor di badan robot | posisi robot terhadap odom |
+| Example | sensor position on the robot body | robot position relative to odom |
 | Tool | `static_transform_publisher` | `TransformBroadcaster` |
 
-Static TF **tidak berarti tidak boleh berubah selamanya**, tapi umumnya dipakai
-untuk hal yang memang tidak berubah (mounting sensor). Kalau sering berubah,
-pakai dynamic TF.
+A static TF **does not mean it can never change**, but it is generally used for
+things that really do not change (sensor mounting). If it changes often, use a
+dynamic TF.
 
-### Quaternion dan yaw
+### Quaternions and yaw
 
-Rotasi 2D cukup satu sudut: **yaw** (putar terhadap sumbu Z).
+A 2D rotation only needs one angle: **yaw** (rotation about the Z axis).
 
 ```cpp
 tf2::Quaternion q;
-q.setRPY(0.0, 0.0, yaw);  // roll, pitch, yaw dalam radian
+q.setRPY(0.0, 0.0, yaw);  // roll, pitch, yaw in radians
 ```
 
-TF menyimpan rotasi sebagai quaternion, bukan yaw. Untuk membaca balik:
+TF stores rotation as a quaternion, not as yaw. To read it back:
 
 ```cpp
 tf2::Quaternion q(r.x, r.y, r.z, r.w);
@@ -207,75 +207,75 @@ double roll, pitch, yaw;
 tf2::Matrix3x3(q).getRPY(roll, pitch, yaw);
 ```
 
-Kenapa quaternion? Karena tidak mengalami *gimbal lock* dan lebih stabil untuk
-rotasi 3D.
+Why quaternions? Because they do not suffer from *gimbal lock* and are more
+stable for 3D rotations.
 
 ### URDF
 
-URDF mendeskripsikan robot sebagai:
+URDF describes a robot as:
 
 ```text
-link  = bagian kaku (badan, sensor, roda)
-joint = hubungan parent -> child + origin + axis
+link  = rigid part (body, sensor, wheel)
+joint = parent -> child relationship + origin + axis
 ```
 
-Jenis joint:
+Joint types:
 
-| Joint | Arti |
+| Joint | Meaning |
 |---|---|
-| `fixed` | tidak bergerak, transform langsung dipublish |
-| `revolute` | berputar dengan batas |
-| `continuous` | berputar tanpa batas (roda) |
-| `prismatic` | bergeser linear |
+| `fixed` | does not move; the transform is published directly |
+| `revolute` | rotates within limits |
+| `continuous` | rotates without limits (wheels) |
+| `prismatic` | slides linearly |
 
-Di demo ini semua joint `fixed`, jadi `robot_state_publisher` bisa langsung
-mempublish TF tanpa perlu `/joint_states`.
+In this demo all joints are `fixed`, so `robot_state_publisher` can publish the
+TF directly without needing `/joint_states`.
 
-Kalau nanti ada joint bergerak, tambahkan `joint_state_publisher` (atau
-`joint_state_publisher_gui`) supaya sudut joint terisi.
+If you later add moving joints, add `joint_state_publisher` (or
+`joint_state_publisher_gui`) so that the joint angles are populated.
 
 ### robot_state_publisher
 
-Tugasnya:
+Its job is to:
 
-1. membaca parameter `robot_description` (isi URDF),
-2. mempublish `/robot_description` untuk RViz,
-3. mengubah URDF + `/joint_states` menjadi TF.
+1. read the `robot_description` parameter (the URDF contents),
+2. publish `/robot_description` for RViz,
+3. turn the URDF + `/joint_states` into TF.
 
-Jadi URDF **bukan** pengganti TF. URDF mendeskripsikan robot; TF adalah hasil
-hitungan posisi frame pada waktu tertentu.
+So URDF is **not** a replacement for TF. URDF describes the robot; TF is the
+computed position of frames at a given time.
 
-## Percobaan
+## Experiments
 
-### 1. Ganti frame yang dibaca listener
+### 1. Change the frame the listener reads
 
-Listener bisa diarahkan ke frame lain:
+The listener can be pointed at a different frame:
 
 ```bash
 ros2 run my_tf_pkg tf_listener --ros-args \
   -p target_frame:=world -p source_frame:=camera_frame
 ```
 
-Bandingkan hasilnya dengan `laser_frame`.
+Compare the result with `laser_frame`.
 
-### 2. Robot lebih besar / cepat
+### 2. Bigger / faster robot
 
 ```bash
 ros2 launch my_tf_pkg tf_demo.launch.py \
   radius:=3.0 angular_speed:=1.5 publish_rate:=50.0
 ```
 
-Perhatikan:
+Notice that:
 
-- lintasan makin besar,
+- the path gets larger,
 
-- yaw berubah makin cepat,
+- the yaw changes faster,
 
-- `ros2 topic hz /tf` makin tinggi.
+- `ros2 topic hz /tf` reads higher.
 
-### 3. Hapus static TF `world -> odom`
+### 3. Remove the static TF `world -> odom`
 
-Jalankan manual tanpa launch:
+Run it manually without the launch file:
 
 ```bash
 ros2 run tf2_ros static_transform_publisher \
@@ -283,42 +283,42 @@ ros2 run tf2_ros static_transform_publisher \
   --frame-id world --child-frame-id odom
 ```
 
-Kalau `world -> odom` tidak ada, maka `world -> base_link` juga tidak bisa
-dihitung. TF butuh **rantai frame yang utuh** dari parent ke child. Ini penyebab
-paling umum error:
+If `world -> odom` is missing, then `world -> base_link` cannot be computed
+either. TF needs an **unbroken chain of frames** from parent to child. This is
+the most common cause of errors such as:
 
 ```text
 Lookup would require extrapolation into the past
 ```
 
-atau
+or
 
 ```text
 "world" passed to lookupTransform argument target_frame does not exist
 ```
 
-### 4. Lihat waktu transform
+### 4. Inspect the transform timing
 
 ```bash
 ros2 run tf2_ros tf2_echo world base_link
 ```
 
-`tf2_echo` menampilkan transform terbaru. Kalau ada frame yang belum pernah
-dipublish, tool akan menunggu dan memberi peringatan.
+`tf2_echo` shows the latest transform. If a frame has never been published, the
+tool will wait and print a warning.
 
-## Error umum
+## Common errors
 
-| Gejala | Penyebab |
+| Symptom | Cause |
 |---|---|
-| RViz “No transform from [base_link] to [world]” | `world -> odom -> base_link` belum lengkap |
-| RobotModel kosong | `/robot_description` tidak ada / topic salah |
-| TF terlihat tapi tidak bergerak | `odom_broadcaster` tidak jalan |
-| `tf2_echo` menunggu terus | parent/child salah, atau belum ada publisher |
-| Transform “extrapolation into the future” | timestamp tidak sinkron |
+| RViz "No transform from [base_link] to [world]" | `world -> odom -> base_link` is incomplete |
+| RobotModel is empty | `/robot_description` is missing / wrong topic |
+| TF is visible but does not move | `odom_broadcaster` is not running |
+| `tf2_echo` waits forever | wrong parent/child, or no publisher yet |
+| Transform "extrapolation into the future" | timestamps are not in sync |
 
-## Catatan WSL2 / WSLg
+## WSL2 / WSLg notes
 
-Kalau RViz **muncul sebentar lalu mati** dengan log seperti ini:
+If RViz **appears briefly and then dies** with a log like this:
 
 ```text
 RenderingAPIException: Invalid parentWindowHandle (wrong server or screen)
@@ -327,30 +327,30 @@ in GLXWindow::create
 Unable to create the rendering window after 100 tries
 ```
 
-penyebabnya bukan TF/URDF, tapi Qt memilih backend **Wayland** sementara
-OGRE/RViz butuh **X11 (GLX)**. Launch file ini sudah memaksa node RViz memakai
-`QT_QPA_PLATFORM=xcb`, jadi seharusnya langsung aman.
+the cause is not TF/URDF, but Qt picking the **Wayland** backend while
+OGRE/RViz needs **X11 (GLX)**. This launch file already forces the RViz node to
+use `QT_QPA_PLATFORM=xcb`, so it should work right away.
 
-Untuk tool Qt lain (misalnya `rqt`), set permanen di shell:
+For other Qt tools (for example `rqt`), set it permanently in your shell:
 
 ```bash
 echo 'export QT_QPA_PLATFORM=xcb' >> ~/.bashrc
 source ~/.bashrc
 ```
 
-Alternatif saat menjalankan manual:
+Alternative when running things manually:
 
 ```bash
 QT_QPA_PLATFORM=xcb ros2 launch my_tf_pkg tf_demo.launch.py
 ```
 
-Cek backend yang dipakai Qt:
+Check which backend Qt is using:
 
 ```bash
 echo "$XDG_SESSION_TYPE / $WAYLAND_DISPLAY / $DISPLAY"
 ```
 
-## Bagian penting di kode
+## Key parts of the code
 
 Broadcaster:
 
@@ -369,12 +369,12 @@ tf_listener_ = std::make_unique<tf2_ros::TransformListener>(*tf_buffer_, *this);
 const auto tf = tf_buffer_->lookupTransform(target, source, tf2::TimePointZero);
 ```
 
-`tf2::TimePointZero` artinya “ambil transform terbaru yang tersedia”.
+`tf2::TimePointZero` means "take the latest transform available".
 
-## Selanjutnya
+## Next steps
 
-1. **3D + quaternion**: tambahkan roll/pitch, kamera miring.
-2. **Joint bergerak**: `continuous` wheel + `joint_state_publisher`.
-3. **Odometry**: publish `nav_msgs/Odometry` dari node yang sama.
-4. **`map -> odom -> base_link`**: struktur TF yang dipakai Nav2.
-5. **Robot asli**: ganti URDF dengan model dari CAD / `xacro`.
+1. **3D + quaternions**: add roll/pitch, a tilted camera.
+2. **Moving joints**: a `continuous` wheel + `joint_state_publisher`.
+3. **Odometry**: publish `nav_msgs/Odometry` from the same node.
+4. **`map -> odom -> base_link`**: the TF structure used by Nav2.
+5. **Real robot**: replace the URDF with a model from CAD / `xacro`.

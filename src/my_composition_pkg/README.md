@@ -1,40 +1,41 @@
 # my_composition_pkg
 
-Demo **composition (`rclcpp_components`)**: beberapa node hidup dalam **satu
-proses**, lalu dibandingkan single-threaded vs multi-threaded container.
+A demo of **composition (`rclcpp_components`)**: several nodes live inside a
+**single process**, then a single-threaded container is compared against a
+multi-threaded one.
 
-## Ide dasar
+## Basic idea
 
-Biasanya satu node = satu executable:
+Normally one node = one executable:
 
 ```text
-ros2 run my_topic_pkg status_publisher   → proses 1
-ros2 run my_topic_pkg status_subscriber  → proses 2
+ros2 run my_topic_pkg status_publisher   → process 1
+ros2 run my_topic_pkg status_subscriber  → process 2
 ```
 
-Dengan composition, node dibuild sebagai **shared library (plugin)** dan
-di-load ke dalam sebuah **container**:
+With composition, nodes are built as **shared libraries (plugins)** and loaded
+into a **container**:
 
 ```text
-component_container (1 proses, 1 executor)
+component_container (1 process, 1 executor)
 ├── /talker      (library libtalker_component.so)
 ├── /listener    (library liblistener_component.so)
 ├── /blocker     (library libblocker_component.so)
 └── /heartbeat   (library libheartbeat_component.so)
 ```
 
-Node tetap terpisah secara logis (`ros2 node list` melihat 4 node), tapi
-secara proses hanya ada satu executable.
+The nodes stay logically separate (`ros2 node list` shows 4 nodes), but at the
+process level there is only one executable.
 
-## Struktur
+## Structure
 
 ```text
 src/my_composition_pkg/
 ├── src/
 │   ├── talker_component.cpp      # publisher /counter
 │   ├── listener_component.cpp    # subscriber /counter
-│   ├── blocker_component.cpp     # callback yang sleep 2.5 detik
-│   └── heartbeat_component.cpp   # tick 2 Hz
+│   ├── blocker_component.cpp     # callback that sleeps for 2.5 seconds
+│   └── heartbeat_component.cpp   # 2 Hz tick
 ├── launch/
 │   ├── components_demo.launch.py # talker + listener
 │   └── executor_demo.launch.py   # blocker + heartbeat
@@ -43,18 +44,18 @@ src/my_composition_pkg/
 └── README.md
 ```
 
-## Perbedaan node biasa vs component
+## Regular node vs component
 
 | | Node executable | Node component |
 |---|---|---|
-| Bentuk build | executable | shared library |
-| Constructor | bebas | **wajib** `NodeOptions` |
-| Registrasi | tidak perlu | `RCLCPP_COMPONENTS_REGISTER_NODE` |
-| Dijalankan oleh | dirinya sendiri | container |
-| Bisa di-load saat runtime | tidak | ya (`ros2 component load`) |
-| Berbagi proses | tidak | ya |
+| Build artifact | executable | shared library |
+| Constructor | anything | **must** take `NodeOptions` |
+| Registration | not needed | `RCLCPP_COMPONENTS_REGISTER_NODE` |
+| Run by | itself | container |
+| Loadable at runtime | no | yes (`ros2 component load`) |
+| Shares a process | no | yes |
 
-Constructor component:
+Component constructor:
 
 ```cpp
 explicit Talker(const rclcpp::NodeOptions & options)
@@ -64,13 +65,13 @@ explicit Talker(const rclcpp::NodeOptions & options)
 }
 ```
 
-Registrasi di akhir file:
+Registration at the end of the file:
 
 ```cpp
 RCLCPP_COMPONENTS_REGISTER_NODE(my_composition_pkg::Talker)
 ```
 
-## Bagian penting di CMake
+## Key parts of the CMake
 
 ```cmake
 add_library(talker_component SHARED src/talker_component.cpp)
@@ -81,21 +82,21 @@ target_link_libraries(talker_component PUBLIC
 )
 rclcpp_components_register_nodes(talker_component "my_composition_pkg::Talker")
 
-# Di Lyrical, register_nodes hanya mendaftarkan metadata plugin.
-# Library tetap harus di-install manual:
+# In Lyrical, register_nodes only registers the plugin metadata.
+# The library still has to be installed manually:
 install(TARGETS talker_component
   LIBRARY DESTINATION lib
 )
 ```
 
-Kalau lupa `install(TARGETS ...)`, build sukses tapi saat load muncul:
+If you forget `install(TARGETS ...)`, the build succeeds but loading fails with:
 
 ```text
 Failed to load library: could not load library
 dlopen error: .../lib/libtalker_component.so: cannot open shared object file
 ```
 
-## Build dan run
+## Build and run
 
 ```bash
 cd ~/ros2_ws
@@ -103,13 +104,13 @@ make build PKGS="my_composition_pkg"
 source install/setup.bash
 ```
 
-### Demo 1: dua node dalam satu proses
+### Demo 1: two nodes in one process
 
 ```bash
 ros2 launch my_composition_pkg components_demo.launch.py
 ```
 
-Cek dari terminal lain:
+Check from another terminal:
 
 ```bash
 ros2 node list
@@ -131,7 +132,7 @@ ros2 component list
   2  /listener
 ```
 
-Lihat prosesnya — hanya ada **satu** `component_container`:
+Look at the process — there is only **one** `component_container`:
 
 ```bash
 ps -ef | grep component_container | grep -v grep
@@ -152,24 +153,24 @@ ros2 launch my_composition_pkg executor_demo.launch.py \
   container_executable:=component_container_mt
 ```
 
-Isi demo:
+What the demo contains:
 
-| Component | Perilaku |
+| Component | Behavior |
 |---|---|
-| `blocker` | timer 2 detik, tapi callback-nya `sleep` 2.5 detik |
-| `heartbeat` | log `tick` setiap 0.5 detik |
+| `blocker` | 2-second timer, but its callback `sleep`s for 2.5 seconds |
+| `heartbeat` | logs `tick` every 0.5 seconds |
 
-Blocker mensimulasikan pemrosesan berat (misalnya point cloud) yang
-memblokir callback.
+The blocker simulates heavy processing (such as a point cloud) that blocks the
+callback.
 
-## Hasil tes (9 detik)
+## Test results (9 seconds)
 
-| Container | Heartbeat tick | Perilaku |
+| Container | Heartbeat ticks | Behavior |
 |---|---|---|
-| `component_container` | **4** | tick berhenti total selama blocker tidur |
-| `component_container_mt` | **16** | tick tetap 2 Hz, blocker jalan paralel |
+| `component_container` | **4** | ticks stop completely while the blocker is sleeping |
+| `component_container_mt` | **16** | ticks keep running at 2 Hz, the blocker runs in parallel |
 
-Contoh single-threaded:
+Single-threaded example:
 
 ```text
 [heartbeat] tick 1
@@ -181,7 +182,7 @@ Contoh single-threaded:
 [heartbeat] tick 4
 ```
 
-Contoh multi-threaded:
+Multi-threaded example:
 
 ```text
 [heartbeat] tick 4
@@ -193,13 +194,13 @@ Contoh multi-threaded:
 [blocker]   proses berat SELESAI
 ```
 
-Kesimpulan: **container multi-threaded menyediakan thread, tapi callback tetap
-bisa saling memblokir kalau berada di callback group yang sama.** Di demo ini
-tiap node punya callback group default sendiri, jadi bisa paralel.
+Conclusion: **a multi-threaded container provides threads, but callbacks can
+still block each other if they are in the same callback group.** In this demo
+each node has its own default callback group, so they can run in parallel.
 
-## Load / unload saat runtime
+## Loading / unloading at runtime
 
-Tanpa launch:
+Without a launch file:
 
 ```bash
 # terminal 1
@@ -213,7 +214,7 @@ ros2 component list
 ros2 node list
 ```
 
-Hasil:
+Result:
 
 ```text
 Loaded component 1 into '/ComponentManager' container node as '/talker'
@@ -227,63 +228,64 @@ ros2 component unload /ComponentManager 1
 ros2 component unload /ComponentManager 2
 ```
 
-Ini kelebihan utama composition: node bisa **ditambah/dihapus tanpa restart**
-proses.
+This is the main advantage of composition: nodes can be **added or removed
+without restarting** the process.
 
 ## `use_intra_process_comms`
 
-Di `components_demo.launch.py` kedua component memakai:
+In `components_demo.launch.py` both components use:
 
 ```python
 extra_arguments=[{'use_intra_process_comms': True}]
 ```
 
-Artinya: karena publisher dan subscriber ada di **proses yang sama**, pesan bisa
-dikirim lewat pointer (tanpa serialisasi DDS). Ini yang disebut **zero-copy /
-intra-process communication**.
+This means: because the publisher and subscriber are in the **same process**,
+messages can be delivered by pointer (no DDS serialization). This is what is
+called **zero-copy / intra-process communication**.
 
-Syaratnya:
+The requirements are:
 
-- publisher dan subscriber harus di proses yang sama,
-- keduanya mengaktifkan `use_intra_process_comms`,
-- pesan dikirim dengan `std::unique_ptr` (bukan copy).
+- the publisher and subscriber must be in the same process,
+- both must enable `use_intra_process_comms`,
+- messages must be sent as `std::unique_ptr` (not a copy).
 
-Kalau syarat tidak terpenuhi, ROS 2 otomatis kembali ke jalur DDS biasa.
+If the requirements are not met, ROS 2 automatically falls back to the regular
+DDS path.
 
-## Kapan pakai composition?
+## When to use composition
 
-Cocok kalau:
+Good fit when:
 
-- banyak node kecil yang saling kirim data besar (kamera, point cloud),
-- ingin mengurangi overhead proses & serialisasi,
-- ingin deploy sebagai satu proses (robot embedded),
-- ingin load/unload node saat runtime.
+- many small nodes exchange large data (camera, point cloud),
+- you want to reduce process and serialization overhead,
+- you want to deploy as a single process (embedded robot),
+- you want to load/unload nodes at runtime.
 
-Kurang cocok kalau:
+Poor fit when:
 
-- butuh isolasi crash (satu node mati tidak boleh menjatuhkan yang lain),
-- node punya dependency/versi library yang bentrok,
-- sedang debugging dan butuh proses terpisah.
+- you need crash isolation (one node dying must not take down the others),
+- the nodes have conflicting library dependencies or versions,
+- you are debugging and need separate processes.
 
-## Error umum
+## Common errors
 
-| Gejala | Penyebab |
+| Symptom | Cause |
 |---|---|
-| `dlopen error ... .so not found` | library belum di-`install(TARGETS ...)` |
-| `Failed to load node ... type not found` | nama plugin salah / class tidak diregistrasi |
-| `component list` kosong | container belum jalan / namespace salah |
-| Node tidak muncul | `RCLCPP_COMPONENTS_REGISTER_NODE` lupa ditulis |
-| Compile error `NodeOptions` | constructor tidak menerima `const rclcpp::NodeOptions &` |
+| `dlopen error ... .so not found` | the library is not covered by `install(TARGETS ...)` |
+| `Failed to load node ... type not found` | wrong plugin name / class not registered |
+| `component list` is empty | container is not running / wrong namespace |
+| Node does not show up | `RCLCPP_COMPONENTS_REGISTER_NODE` was forgotten |
+| Compile error on `NodeOptions` | constructor does not take `const rclcpp::NodeOptions &` |
 
-Cek plugin yang terdaftar:
+Check the registered plugins:
 
 ```bash
 ros2 component types | grep my_composition_pkg
 ```
 
-## Selanjutnya
+## Next steps
 
-- **Lifecycle node**: `configure → activate → deactivate → cleanup`.
-- Gabungkan composition + lifecycle: container berisi lifecycle node yang
-  diaktifkan lewat launch.
-- Setelah itu: `rosbag2` + testing.
+- **Lifecycle nodes**: `configure → activate → deactivate → cleanup`.
+- Combine composition + lifecycle: a container holding lifecycle nodes that are
+  activated from the launch file.
+- After that: `rosbag2` + testing.

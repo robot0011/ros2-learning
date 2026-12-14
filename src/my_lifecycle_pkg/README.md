@@ -1,19 +1,19 @@
 # my_lifecycle_pkg
 
-Demo **lifecycle node** (`rclcpp_lifecycle`): node tidak langsung hidup, tapi
-punya state yang dikontrol dan tiap transisi punya callback sendiri.
+Demo of a **lifecycle node** (`rclcpp_lifecycle`): the node does not come up
+ready immediately; it has controlled states, and each transition has its own callback.
 
-## Kenapa lifecycle?
+## Why lifecycle?
 
-Node biasa langsung "kerja" begitu dijalankan. Di robot nyata itu berisiko:
+A regular node starts "working" as soon as it is launched. On a real robot that is risky:
 
 ```text
-sensor belum siap  →  node sudah publish sampah
-kalibrasi belum     →  robot sudah disuruh gerak
-mau maintenance     →  harus restart, proses lain ikut mati
+sensor not ready     →  node is already publishing garbage
+calibration not done →  robot is already commanded to move
+maintenance needed   →  must restart, other processes die too
 ```
 
-Lifecycle memecahnya jadi state yang jelas dan bisa diatur dari luar.
+Lifecycle splits this into clear states that can be controlled from the outside.
 
 ## State machine
 
@@ -25,39 +25,39 @@ unconfigured ──────────> inactive ────────�
      └──────────────────────┘
 ```
 
-| State | Arti |
+| State | Meaning |
 |---|---|
-| `unconfigured` | awal; belum punya resource |
-| `inactive` | resource siap, tapi belum bekerja |
-| `active` | sedang bekerja (publish/olah data) |
-| `finalized` | sudah dimatikan, tidak bisa diaktifkan lagi |
+| `unconfigured` | initial; no resources yet |
+| `inactive` | resources ready, but not working yet |
+| `active` | working (publishing/processing data) |
+| `finalized` | shut down; cannot be activated again |
 
-| Transisi | Callback |
+| Transition | Callback |
 |---|---|
-| configure | `on_configure` — buka device, siapkan publisher |
-| activate | `on_activate` — mulai kerja |
-| deactivate | `on_deactivate` — berhenti kerja |
-| cleanup | `on_cleanup` — lepas resource |
-| shutdown | `on_shutdown` — matikan |
+| configure | `on_configure` — open the device, set up the publisher |
+| activate | `on_activate` — start working |
+| deactivate | `on_deactivate` — stop working |
+| cleanup | `on_cleanup` — release resources |
+| shutdown | `on_shutdown` — shut down |
 
-## Struktur
+## Structure
 
 ```text
 src/my_lifecycle_pkg/
 ├── src/
 │   ├── lifecycle_counter.cpp   # lifecycle node + publisher /count
-│   └── state_monitor.cpp       # node biasa: pantau /count + transition_event
+│   └── state_monitor.cpp       # regular node: monitors /count + transition_event
 ├── launch/
 │   ├── lifecycle_demo.launch.py      # manual (via CLI)
-│   └── lifecycle_autostart.launch.py # launch yang menggerakkan state
+│   └── lifecycle_autostart.launch.py # launch file that drives the state
 ├── CMakeLists.txt
 ├── package.xml
 └── README.md
 ```
 
-## Bagian penting di kode
+## Key parts of the code
 
-### 1. Turunan `LifecycleNode`
+### 1. Deriving from `LifecycleNode`
 
 ```cpp
 class LifecycleCounter : public rclcpp_lifecycle::LifecycleNode
@@ -69,7 +69,7 @@ public:
 };
 ```
 
-### 2. Callback transisi
+### 2. Transition callbacks
 
 ```cpp
 using CallbackReturn =
@@ -82,27 +82,28 @@ CallbackReturn on_configure(const rclcpp_lifecycle::State &) override
 }
 ```
 
-Return `SUCCESS` / `FAILURE` / `ERROR` menentukan transisi berhasil atau tidak.
+The return value `SUCCESS` / `FAILURE` / `ERROR` determines whether the transition
+succeeds.
 
-### 3. Publisher lifecycle
+### 3. Lifecycle publisher
 
-`create_publisher` pada `LifecycleNode` otomatis mengembalikan
-**`LifecyclePublisher`**. Bedanya dengan publisher biasa:
+`create_publisher` on a `LifecycleNode` automatically returns a
+**`LifecyclePublisher`**. The difference from a regular publisher:
 
 ```text
-state active   → publish benar-benar terkirim
-state inactive → publish DIPANGGIL tapi pesannya dibuang
+state active   → publish is actually sent
+state inactive → publish is CALLED but the message is dropped
 ```
 
-**Penting (Lyrical):** di versi ini publisher lifecycle **tidak aktif
-otomatis**. Kalau lupa, muncul warning:
+**Important (Lyrical):** in this version the lifecycle publisher is **not
+activated automatically**. If you forget, a warning appears:
 
 ```text
 [LifecyclePublisher]: Trying to publish message on the topic '/count',
 but the publisher is not activated
 ```
 
-Maka aktifkan/nonaktifkan manual di callback:
+So activate/deactivate it manually in the callbacks:
 
 ```cpp
 CallbackReturn on_activate(const rclcpp_lifecycle::State &) override
@@ -118,10 +119,10 @@ CallbackReturn on_deactivate(const rclcpp_lifecycle::State &) override
 }
 ```
 
-### 4. Eksekusi
+### 4. Execution
 
-`LifecycleNode` bukan `rclcpp::Node`, jadi `rclcpp::spin(node)` tidak bisa.
-Pakai executor dengan `get_node_base_interface()`:
+`LifecycleNode` is not an `rclcpp::Node`, so `rclcpp::spin(node)` does not work.
+Use an executor with `get_node_base_interface()`:
 
 ```cpp
 rclcpp::executors::SingleThreadedExecutor executor;
@@ -129,7 +130,7 @@ executor.add_node(node->get_node_base_interface());
 executor.spin();
 ```
 
-## Build & jalankan
+## Build & run
 
 ```bash
 cd ~/ros2_ws
@@ -137,13 +138,13 @@ make build PKGS="my_lifecycle_pkg"
 source install/setup.bash
 ```
 
-### Demo manual
+### Manual demo
 
 ```bash
 ros2 launch my_lifecycle_pkg lifecycle_demo.launch.py
 ```
 
-Node sengaja dibiarkan **`unconfigured`**. Dari terminal lain:
+The node is intentionally left **`unconfigured`**. From another terminal:
 
 ```bash
 ros2 lifecycle get /lifecycle_counter        # unconfigured [1]
@@ -153,25 +154,25 @@ ros2 lifecycle set /lifecycle_counter deactivate
 ros2 lifecycle set /lifecycle_counter cleanup
 ```
 
-Lihat `/count` di terminal lain:
+Watch `/count` in another terminal:
 
 ```bash
 ros2 topic echo /count
 ```
 
-### Demo auto-start
+### Auto-start demo
 
 ```bash
 ros2 launch my_lifecycle_pkg lifecycle_autostart.launch.py
 ```
 
-Launch file yang menggerakkan state:
+The launch file drives the state:
 
 ```text
-proses start → configure → inactive → activate → active
+process start → configure → inactive → activate → active
 ```
 
-Caranya:
+How:
 
 ```python
 RegisterEventHandler(OnProcessStart(target_action=lc_node, on_start=[configure]))
@@ -181,73 +182,73 @@ RegisterEventHandler(OnStateTransition(
     entities=[activate]))
 ```
 
-## Hasil yang diharapkan
+## Expected results
 
-| Aksi | `ros2 lifecycle get` | `/count` |
+| Action | `ros2 lifecycle get` | `/count` |
 |---|---|---|
-| baru start | `unconfigured` | tidak ada |
-| configure | `inactive` | tidak ada |
-| activate | `active` | mengalir |
-| deactivate | `inactive` | berhenti |
-| activate lagi | `active` | mengalir lagi |
-| deactivate → cleanup | `unconfigured` | tidak ada |
-| shutdown | `finalized` | tidak ada |
+| just started | `unconfigured` | none |
+| configure | `inactive` | none |
+| activate | `active` | flowing |
+| deactivate | `inactive` | stopped |
+| activate again | `active` | flowing again |
+| deactivate → cleanup | `unconfigured` | none |
+| shutdown | `finalized` | none |
 
-## Melihat transisi
+## Observing transitions
 
-Lifecycle node otomatis mempublish topic:
+Lifecycle nodes automatically publish the topic:
 
 ```text
 /lifecycle_counter/transition_event
 ```
 
-`state_monitor` berlangganan ke situ dan mencetak:
+`state_monitor` subscribes to it and prints:
 
 ```text
 TRANSISI: unconfigured -> inactive  (configure)
 TRANSISI: inactive -> active        (activate)
 ```
 
-Manual:
+Manually:
 
 ```bash
 ros2 topic echo /lifecycle_counter/transition_event
 ```
 
-## Kapan pakai lifecycle?
+## When to use lifecycle?
 
-Dipakai langsung di ekosistem nyata:
+It is used directly in real ecosystems:
 
-| Sistem | Contoh |
+| System | Example |
 |---|---|
-| Nav2 | semua node navigasi lifecycle |
-| ros2_control | controller lifecycle |
-| driver sensor | configure → activate |
-| manajemen robot | start/stop aman tanpa restart |
+| Nav2 | all navigation nodes are lifecycle nodes |
+| ros2_control | lifecycle controllers |
+| sensor drivers | configure → activate |
+| robot management | safe start/stop without restart |
 
-Kurang cocok kalau node sangat sederhana dan tidak perlu dinyalakan/dimatikan.
+It is less suitable when the node is very simple and does not need to be started/stopped.
 
-## Error umum
+## Common errors
 
-| Gejala | Penyebab |
+| Symptom | Cause |
 |---|---|
-| `ros2 lifecycle set ...` → error | transisi tidak valid dari state sekarang (mis. `cleanup` saat `active`) |
-| warning `publisher is not activated` | lupa `publisher_->on_activate()` di `on_activate` |
-| `/count` kosong walau `active` | publisher belum di-`on_activate()` |
-| `rclcpp::spin(node)` tidak compile | `LifecycleNode` butuh executor + `get_node_base_interface()` |
-| transisi balik ke state awal | callback mengembalikan `FAILURE`/`ERROR` |
-| `transition_event` tidak ada | node belum dibuat / nama salah |
+| `ros2 lifecycle set ...` → error | invalid transition from the current state (e.g. `cleanup` while `active`) |
+| warning `publisher is not activated` | forgot `publisher_->on_activate()` in `on_activate` |
+| `/count` empty even though `active` | publisher has not been `on_activate()`d |
+| `rclcpp::spin(node)` does not compile | `LifecycleNode` needs an executor + `get_node_base_interface()` |
+| transition returns to the initial state | callback returned `FAILURE`/`ERROR` |
+| `transition_event` missing | node not created yet / wrong name |
 
-Urutan yang valid saat mau `cleanup` dari `active`:
+The valid sequence when you want `cleanup` from `active`:
 
 ```text
 active --deactivate--> inactive --cleanup--> unconfigured
 ```
 
-Tidak bisa langsung `active --cleanup-->`. Ini memang aturan state machine-nya.
+You cannot go directly `active --cleanup-->`. This is the state machine's rule.
 
-## Selanjutnya
+## Next steps
 
-- Gabungkan **composition + lifecycle**: lifecycle node di-load ke container.
+- Combine **composition + lifecycle**: load the lifecycle node into a container.
 - **rosbag2 + testing**.
 - **Namespace & remapping**.

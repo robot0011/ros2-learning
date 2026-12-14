@@ -1,41 +1,41 @@
 # my_timer_pkg
 
-Demo **timer + executor + callback group** di ROS 2 (C++).
+A **timer + executor + callback group** demo in ROS 2 (C++).
 
-Tujuannya: membuktikan kapan callback boleh jalan **paralel** dan kapan harus
-**saling menunggu**.
+The goal: show when callbacks may run **in parallel** and when they must
+**wait for each other**.
 
-## Konsep singkat
+## Key concepts
 
-| Istilah | Arti |
+| Term | Meaning |
 | --- | --- |
-| **Timer** | Penjadwal callback periodik (`create_wall_timer`) |
-| **Executor** | Mesin yang menjalankan callback. Default: single-threaded |
-| **MultiThreadedExecutor** | Executor dengan beberapa thread |
-| **Callback group** | Aturan callback mana yang boleh jalan bersamaan |
-| **MutuallyExclusive** | Callback dalam group yang sama tidak boleh tumpang tindih |
-| **Reentrant** | Callback dalam group yang sama boleh jalan bersamaan |
+| **Timer** | Periodic callback scheduler (`create_wall_timer`) |
+| **Executor** | The engine that runs callbacks. Default: single-threaded |
+| **MultiThreadedExecutor** | An executor with multiple threads |
+| **Callback group** | Rules for which callbacks may run at the same time |
+| **MutuallyExclusive** | Callbacks in the same group may not overlap |
+| **Reentrant** | Callbacks in the same group may run at the same time |
 
-Node ini punya 2 timer:
+This node has 2 timers:
 
-- `fast` → tiap 500 ms
-- `slow` → tiap 1000 ms
+- `fast` → every 500 ms
+- `slow` → every 1000 ms
 
-Masing-masing callback "kerja" selama `busy_ms` (default 700 ms). Karena 700 ms
-lebih lama dari periode `fast` (500 ms), akan kelihatan apakah timer saling
-menunggu atau tidak.
+Each callback "works" for `busy_ms` (default 700 ms). Because 700 ms is longer
+than the `fast` period (500 ms), it becomes visible whether the timers wait for
+each other or not.
 
-## Parameter
+## Parameters
 
-| Parameter | Default | Arti |
+| Parameter | Default | Meaning |
 | --- | --- | --- |
-| `fast_period_ms` | `500` | periode timer fast |
-| `slow_period_ms` | `1000` | periode timer slow |
-| `busy_ms` | `700` | lama callback "bekerja" |
-| `separate_groups` | `true` | `true` = group terpisah, `false` = group sama |
+| `fast_period_ms` | `500` | period of the fast timer |
+| `slow_period_ms` | `1000` | period of the slow timer |
+| `busy_ms` | `700` | how long the callback "works" |
+| `separate_groups` | `true` | `true` = separate groups, `false` = same group |
 
-Parameter dibaca **setiap callback**, jadi `busy_ms` bisa diubah saat node
-jalan:
+Parameters are read **on every callback**, so `busy_ms` can be changed while the
+node is running:
 
 ```bash
 ros2 param set /timer_demo busy_ms 100
@@ -51,27 +51,27 @@ source install/setup.bash
 
 ## Run
 
-Group **terpisah** (boleh paralel):
+**Separate** groups (may run in parallel):
 
 ```bash
 ros2 run my_timer_pkg timer_demo
 ```
 
-Group **sama** (callback saling menunggu):
+**Same** group (callbacks wait for each other):
 
 ```bash
 ros2 run my_timer_pkg timer_demo --ros-args -p separate_groups:=false
 ```
 
-Lewat launch:
+Via launch:
 
 ```bash
 ros2 launch my_timer_pkg timer_demo.launch.py separate_groups:=false busy_ms:=400
 ```
 
-## Hasil yang terlihat
+## Observed results
 
-### Group sama → tidak pernah tumpang tindih
+### Same group → never overlaps
 
 ```text
 [fast] START  (thread ...)
@@ -81,47 +81,47 @@ ros2 launch my_timer_pkg timer_demo.launch.py separate_groups:=false busy_ms:=40
 [fast] START  ...
 ```
 
-`slow` **menunggu** `fast` selesai, walaupun executor punya banyak thread.
-Akibatnya timer melar/drift: callback tidak jalan tepat waktu.
+`slow` **waits** for `fast` to finish, even though the executor has multiple
+threads. The result is timer drift: callbacks do not run on time.
 
-### Group terpisah → boleh tumpang tindih
+### Separate groups → may overlap
 
 ```text
 [fast] START  (thread A)
-[slow] START  (thread B)     <-- mulai saat fast masih bekerja
+[slow] START  (thread B)     <-- starts while fast is still working
 [fast] SELESAI (thread A)
 [slow] SELESAI (thread B)
 ```
 
-Dua callback berjalan di **thread berbeda** pada saat yang sama.
+The two callbacks run on **different threads** at the same time.
 
-## Kenapa bisa begitu?
+## Why does this happen?
 
-`SingleThreadedExecutor` cuma punya 1 thread → semua callback antre, terlepas
-dari callback group.
+`SingleThreadedExecutor` has only 1 thread → all callbacks queue up, regardless
+of callback group.
 
-`MultiThreadedExecutor` punya banyak thread, tapi **callback group** yang
-menentukan boleh-tidaknya tumpang tindih:
+`MultiThreadedExecutor` has multiple threads, but the **callback group**
+determines whether overlap is allowed:
 
-- `MutuallyExclusive` + group sama → dilindungi, tidak boleh reentrant
-- `MutuallyExclusive` + group berbeda → boleh paralel
-- `Reentrant` → boleh paralel walau group sama
+- `MutuallyExclusive` + same group → protected, not reentrant
+- `MutuallyExclusive` + different groups → may run in parallel
+- `Reentrant` → may run in parallel even within the same group
 
-Jadi parallelism butuh **dua syarat**:
+So parallelism requires **two conditions**:
 
-1. executor punya lebih dari satu thread,
-2. callback-nya tidak dilindungi group yang sama.
+1. the executor has more than one thread,
+2. the callbacks are not protected by the same group.
 
-## Hubungan dengan action server
+## Relation to the action server
 
-Di `my_action_pkg`, `execute()` dijalankan lewat `std::thread` manual karena
-contoh itu memakai `rclcpp::spin()` biasa (single-threaded).
+In `my_action_pkg`, `execute()` is run through a manual `std::thread` because
+that example uses plain `rclcpp::spin()` (single-threaded).
 
-Pola ROS-native-nya:
+The ROS-native pattern:
 
-- pakai `MultiThreadedExecutor`,
-- taruh callback action di callback group yang sesuai,
-- atau pakai `Reentrant` bila memang ingin callback bisa bersamaan.
+- use `MultiThreadedExecutor`,
+- put the action callbacks in an appropriate callback group,
+- or use `Reentrant` if you really want callbacks to run at the same time.
 
-Tanpa itu, callback yang lama akan menahan callback lain — persis seperti
-mode "group sama" di demo ini.
+Without that, a long-running callback blocks the other callbacks — exactly like
+the "same group" mode in this demo.
