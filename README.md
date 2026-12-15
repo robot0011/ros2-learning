@@ -20,6 +20,8 @@ Developed and tested on **ROS 2 Lyrical** (Linux/WSL). Most concepts also apply 
 | 9 | [`my_composition_pkg`](src/my_composition_pkg) | component nodes, single vs multi-threaded executor | `ros2 launch my_composition_pkg executor_demo.launch.py` |
 | 10 | [`my_lifecycle_pkg`](src/my_lifecycle_pkg) | managed lifecycle node states/transitions | `ros2 launch my_lifecycle_pkg lifecycle_demo.launch.py` |
 | 11 | [`my_lidar_pkg`](src/my_lidar_pkg) | synthetic 3D LIDAR, PCL pipeline, TF, obstacle tracking | `ros2 launch my_lidar_pkg lidar_demo.launch.py` |
+| 12 | [`my_gazebo_pkg`](src/my_gazebo_pkg) | Gazebo Sim + `ros_gz` bridge, diff-drive URDF, LiDAR + camera, in-GUI teleop, reset, obstacle safety guard | `make run` |
+| 13 | [`my_slam_pkg`](src/my_slam_pkg) | 2D LiDAR SLAM with `slam_toolbox`, `map -> odom` TF, map saving | `make slam` |
 
 ## LIDAR demo (`my_lidar_pkg`)
 
@@ -69,6 +71,21 @@ ros2 launch my_lidar_pkg lidar_demo.launch.py robot_angular_speed:=0.0
 
 More details (including real bugs I hit and how I measured/fixed them): [`src/my_lidar_pkg/README.md`](src/my_lidar_pkg/README.md).
 
+## SLAM demo (`my_slam_pkg`)
+
+2D LiDAR SLAM on top of the Gazebo playground: drive the robot with the Gazebo
+Teleop panel and `slam_toolbox` builds the map live, publishing the
+`map -> odom` transform on top of the simulated odometry.
+
+```bash
+sudo apt install ros-lyrical-slam-toolbox ros-lyrical-nav2-map-server
+make build PKGS="my_gazebo_pkg my_slam_pkg"
+make slam          # Gazebo + slam_toolbox + RViz, fixed frame: map
+make save-map      # -> src/my_slam_pkg/maps/playground.pgm + .yaml
+```
+
+Details, tuning and troubleshooting: [`src/my_slam_pkg/README.md`](src/my_slam_pkg/README.md).
+
 ## Build
 
 **Prerequisites:** Linux + ROS 2 (Lyrical), `colcon`, `rosdep`, a C++17 compiler, PCL (`libpcl-dev`), RViz2.
@@ -97,6 +114,12 @@ Useful `make` targets:
 | `make build BUILD_TYPE=Release` | build with optimizations |
 | `make test` | run tests |
 | `make list` | list workspace packages |
+| `make run` | start the demo (default: Gazebo sim) |
+| `make run PKG=my_lidar_pkg LAUNCH=lidar_demo.launch.py` | run another package |
+| `make teleop` | keyboard teleop on `/cmd_vel` |
+| `make reset` | respawn the robot in place (sim must be running) |
+| `make slam` | Gazebo + SLAM (`slam_toolbox`) + RViz |
+| `make save-map` | save the SLAM map into `src/my_slam_pkg/maps/` |
 | `make clean` | remove `build/`, `install/`, `log/` |
 
 ## Notes
