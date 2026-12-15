@@ -10,6 +10,12 @@ and publishes the `map -> odom` transform that closes the TF tree:
 map -> odom -> base_footprint -> base_link -> lidar_link / camera_link ...
 ```
 
+![2D LiDAR SLAM demo](https://cdn.jsdelivr.net/gh/robot0011/ros2-learning@main/src/my_slam_pkg/docs/images/slam_demo.gif)
+
+*Live map while the robot circles the playground: grey = free, black = occupied, white = not seen yet, red = current `/scan`, blue triangle = robot, blue line = travelled path.*
+
+*If the animation does not load, open [docs/images/slam_demo.gif](docs/images/slam_demo.gif) directly.*
+
 ## What it includes
 
 - `config/mapper_params_online_async.yaml` — slam_toolbox parameters tuned for the small playground

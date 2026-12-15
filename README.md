@@ -77,6 +77,12 @@ More details (including real bugs I hit and how I measured/fixed them): [`src/my
 Teleop panel and `slam_toolbox` builds the map live, publishing the
 `map -> odom` transform on top of the simulated odometry.
 
+![SLAM demo](https://cdn.jsdelivr.net/gh/robot0011/ros2-learning@main/src/my_slam_pkg/docs/images/slam_demo.gif)
+
+*Live occupancy map built from `/scan`: grey = free, black = occupied, white = not seen yet. The robot circles the playground and `slam_toolbox` publishes the `map -> odom` correction.*
+
+*If the animation does not load, open [`src/my_slam_pkg/docs/images/slam_demo.gif`](src/my_slam_pkg/docs/images/slam_demo.gif) directly.*
+
 ```bash
 sudo apt install ros-lyrical-slam-toolbox ros-lyrical-nav2-map-server
 make build PKGS="my_gazebo_pkg my_slam_pkg"
