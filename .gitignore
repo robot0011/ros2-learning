@@ -27,3 +27,7 @@ __pycache__/
 # clang / cmake cache
 .cache/
 compile_commands.json
+
+# separate portfolio repos cloned into the workspace
+src/ros2-tb3-autonomy/
+src/ros2-tb3-web/
